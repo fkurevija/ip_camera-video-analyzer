@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastmcp import FastMCP
+import numpy as np
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -186,6 +187,25 @@ def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[st
     return clips
 
 
+
+def ocr_image(image_path: str) -> List[Dict[str, Any]]:
+    """Run EasyOCR on a single image. Lazy-loads EasyOCR only when called.
+    Returns list of {text, confidence, bbox} dicts."""
+    import easyocr
+
+    reader = easyocr.Reader(['en'], gpu=False)  # CPU-only to avoid VRAM contention
+    results = reader.readtext(image_path)
+
+    return [
+        {
+            "text": text,
+            "confidence": round(float(conf), 3),
+            "bbox": [[round(float(x), 1), round(float(y), 1)] for x, y in bbox],
+        }
+        for bbox, text, conf in results
+    ]
+
+
 # ---------------------------------------------------------------------------
 # MCP Tools
 # ---------------------------------------------------------------------------
@@ -270,6 +290,42 @@ async def check_clips_by_date(
             )
 
     return "\n".join(results)
+
+
+
+@mcp.tool()
+async def analyze_video_ocr(
+    video_path: str,
+    question: str,
+    mode: str = "frames",
+) -> str:
+    """Analyze a video for text using EasyOCR. Extracts frames and runs OCR on each.
+
+    Args:
+        video_path: Absolute path to the .mp4 file.
+        question: What text to look for (e.g., "license plate", "delivery label").
+        mode: "frames" (default) for still-frame OCR.
+    """
+    if not os.path.isfile(video_path):
+        return f"Error: File not found: {video_path}"
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        frames = extract_frames(video_path, tmpdir)
+
+    all_results = []
+    for frame_path in frames:
+        ocr_results = ocr_image(frame_path)
+        for result in ocr_results:
+            all_results.append(
+                f"{os.path.basename(frame_path)}: '{result['text']}' "
+                f"(confidence: {result['confidence']})"
+            )
+
+    if not all_results:
+        return "No text detected in any frames."
+
+    return "\n".join(all_results)
+
 
 
 # ---------------------------------------------------------------------------

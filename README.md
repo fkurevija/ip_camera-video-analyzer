@@ -33,12 +33,12 @@ MCP Server (Windows, Hermes)
 - `ffmpeg` (available on your system)
 - Ollama installed and running (`ollama serve` on port 11434)
 - Vision model pulled: `ollama pull llava:7b` (~4 GB, fits on 8 GB RTX 3060 Ti)
-- Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`
+- Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr`
 
 ## Install Python Packages
 
 ```cmd
-python3 -m pip install mcp fastmcp faster-whisper httpx numpy
+python3 -m pip install mcp fastmcp faster-whisper httpx numpy easyocr
 ```
 
 ## Start Ollama
@@ -72,10 +72,13 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 
 | Tool | Description |
 |------|-------------|
-| `analyze_video(video_path, question, include_audio, mode)` | Analyze a single MP4 clip |
-| `check_clips_by_date(date, question, folder, include_audio, mode)` | Analyze all clips from a date |
+|| `analyze_video(video_path, question, include_audio, mode)` | Analyze a single MP4 clip (vision model) |
+|| `check_clips_by_date(date, question, folder, include_audio, mode)` | Analyze all clips from a date (vision model) |
+|| `analyze_video_ocr(video_path, question, mode)` | Run EasyOCR on video frames to read text (e.g., license plates, signs) |
 
-Both tools use Tier 1 analysis (still frames + optional Whisper audio + Ollama vision) with `keep_alive: 0` for zero-idle VRAM.
+Both `analyze_video` tools use Tier 1 analysis (still frames + optional Whisper audio + Ollama vision) with `keep_alive: 0` for zero-idle VRAM.
+
+The `analyze_video_ocr` tool runs EasyOCR on extracted frames — CPU-only, on-demand only. No EasyOCR resources are loaded unless you call this tool.
 
 ## Zero-Idle GPU
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Reolink Video Analyzer MCP Server
+IP Camera Video Analyzer MCP Server
 
 Provides on-demand video analysis via FastMCP over stdio.
 Two tiers:
@@ -15,6 +15,7 @@ Designed for zero-idle-GPU: Ollama model is unloaded after each call
 import asyncio
 import base64
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,19 +29,71 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-FFMPEG_BIN = r"C:\Program Files\Jellyfin\Server\ffmpeg.exe"  # Set to full path if not in PATH
+FFMPEG_CANDIDATES = [
+    "ffmpeg",  # Check PATH first
+    r"C:\Program Files\Jellyfin\Server\ffmpeg.exe",
+]
 OLLAMA_BASE_URL = "http://localhost:11434"
 OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
 FRAMES_DIR_WIDTH = 720
 FRAMES_FPS = 0.5
 MAX_FRAMES = 15
 
-mcp = FastMCP("reolink-video-analyzer")
-
+mcp = FastMCP("ip-camera-video-analyzer")
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def ensure_ffmpeg() -> str:
+    """Locate ffmpeg, installing via winget if missing.
+
+    Returns the path to the ffmpeg executable.
+    Raises RuntimeError if ffmpeg cannot be found or installed.
+    """
+    # 1. Check PATH
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        return ffmpeg
+
+    # 2. Check common Windows locations
+    for candidate in FFMPEG_CANDIDATES[1:]:
+        if os.path.isfile(candidate):
+            return candidate
+
+    # 3. Try to install via winget
+    print("ffmpeg not found. Attempting to install via winget...", file=sys.stderr)
+    result = subprocess.run(
+        ["winget", "install", "ffmpeg", "--accept-package-agreements", "--accept-source-agreements"],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "ffmpeg not found and winget install failed. "
+            "Install ffmpeg manually (e.g., 'winget install ffmpeg') "
+            "and ensure it is on PATH."
+        )
+
+    # 4. Re-check PATH after install
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        return ffmpeg
+
+    # 5. Check common locations again after install
+    for candidate in FFMPEG_CANDIDATES[1:]:
+        if os.path.isfile(candidate):
+            return candidate
+
+    raise RuntimeError(
+        "ffmpeg installed via winget but not found on PATH. "
+        "Restart your terminal or add ffmpeg to PATH manually."
+    )
+
+
+FFMPEG_BIN = ensure_ffmpeg()
 
 def _run_ffmpeg(args: List[str], timeout: int = 120) -> subprocess.CompletedProcess:
     """Run ffmpeg, raising on failure."""
@@ -273,8 +326,8 @@ async def check_clips_by_date(
         return f"No clips found in {folder} for date {date}"
 
     results = []
-    with tempfile.TemporaryDirectory() as tmpdir:
-        for clip in clips:
+    for clip in clips:
+        with tempfile.TemporaryDirectory() as tmpdir:
             frames = extract_frames(clip["path"], tmpdir)
             frames_b64 = [image_to_base64(f) for f in frames]
 
@@ -309,17 +362,16 @@ async def analyze_video_ocr(
     if not os.path.isfile(video_path):
         return f"Error: File not found: {video_path}"
 
+    all_results = []
     with tempfile.TemporaryDirectory() as tmpdir:
         frames = extract_frames(video_path, tmpdir)
-
-    all_results = []
-    for frame_path in frames:
-        ocr_results = ocr_image(frame_path)
-        for result in ocr_results:
-            all_results.append(
-                f"{os.path.basename(frame_path)}: '{result['text']}' "
-                f"(confidence: {result['confidence']})"
-            )
+        for frame_path in frames:
+            ocr_results = ocr_image(frame_path)
+            for result in ocr_results:
+                all_results.append(
+                    f"{os.path.basename(frame_path)}: '{result['text']}' "
+                    f"(confidence: {result['confidence']})"
+                )
 
     if not all_results:
         return "No text detected in any frames."

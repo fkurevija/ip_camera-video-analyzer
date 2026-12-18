@@ -30,7 +30,7 @@ MCP Server (Windows, Hermes)
 ## Prerequisites (Windows)
 
 - Python 3.11+
-- `ffmpeg` (auto-installed via winget if missing from PATH, or install manually)
+- `ffmpeg` (auto-installed via winget if missing from PATH — Jellyfin's ffmpeg is never used)
 - Ollama installed and running (`ollama serve` on port 11434)
 - Vision model pulled: `ollama pull llava:7b` (~4 GB, fits on 8 GB RTX 3060 Ti)
 - Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr` (see `requirements.txt`)

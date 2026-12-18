@@ -29,7 +29,7 @@ after each call.
 ## Prerequisites
 
 - Python 3.11+ on Windows
-- ffmpeg (installed automatically via winget if missing, or available on PATH)
+- ffmpeg (installed automatically via winget if missing from PATH — Jellyfin's ffmpeg is never used)
 - Ollama installed and running (`ollama serve`)
 - A vision model pulled (e.g., `llava:7b`, ~4GB VRAM; fits on 8GB RTX 3060 Ti)
 - Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr`

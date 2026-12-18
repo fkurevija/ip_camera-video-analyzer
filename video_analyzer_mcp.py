@@ -29,10 +29,8 @@ import numpy as np
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-FFMPEG_CANDIDATES = [
-    "ffmpeg",  # Check PATH first
-    r"C:\Program Files\Jellyfin\Server\ffmpeg.exe",
-]
+FFMPEG_BIN = None  # Set by ensure_ffmpeg() below
+
 OLLAMA_BASE_URL = "http://localhost:11434"
 OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
 FRAMES_DIR_WIDTH = 720
@@ -66,13 +64,8 @@ def ensure_ffmpeg() -> str:
     if ffmpeg:
         return ffmpeg
 
-    # 2. Check common Windows locations
-    for candidate in FFMPEG_CANDIDATES[1:]:
-        if os.path.isfile(candidate):
-            return candidate
-
-    # 3. Try to install via winget
-    print("ffmpeg not found. Attempting to install via winget...", file=sys.stderr)
+    # 2. Try to install via winget (fallback only — never use Jellyfin's ffmpeg)
+    print("ffmpeg not found on PATH. Attempting to install via winget...", file=sys.stderr)
     result = subprocess.run(
         ["winget", "install", "ffmpeg", "--accept-package-agreements", "--accept-source-agreements"],
         capture_output=True,
@@ -86,15 +79,10 @@ def ensure_ffmpeg() -> str:
             "and ensure it is on PATH."
         )
 
-    # 4. Re-check PATH after install
+    # 3. Re-check PATH after install
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
         return ffmpeg
-
-    # 5. Check common locations again after install
-    for candidate in FFMPEG_CANDIDATES[1:]:
-        if os.path.isfile(candidate):
-            return candidate
 
     raise RuntimeError(
         "ffmpeg installed via winget but not found on PATH. "
@@ -102,7 +90,15 @@ def ensure_ffmpeg() -> str:
     )
 
 
-FFMPEG_BIN = ensure_ffmpeg()
+FFMPEG_BIN = None  # Lazily populated by get_ffmpeg()
+
+
+def get_ffmpeg() -> str:
+    """Get ffmpeg path, installing via winget on first use if missing."""
+    global FFMPEG_BIN
+    if FFMPEG_BIN is None:
+        FFMPEG_BIN = ensure_ffmpeg()
+    return FFMPEG_BIN
 
 
 def validate_path(path_str: str, must_be_file: bool = False) -> str:
@@ -147,7 +143,7 @@ def validate_path(path_str: str, must_be_file: bool = False) -> str:
 def _run_ffmpeg(args: List[str], timeout: int = 120) -> subprocess.CompletedProcess:
     """Run ffmpeg, raising on failure."""
     return subprocess.run(
-        [FFMPEG_BIN, "-hide_banner", "-loglevel", "error", "-y"] + args,
+        [get_ffmpeg(), "-hide_banner", "-loglevel", "error", "-y"] + args,
         capture_output=True,
         text=True,
         timeout=timeout,

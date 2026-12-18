@@ -27,7 +27,7 @@ from fastmcp import FastMCP
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-FFMPEG_BIN = "ffmpeg"  # Set to full path if not in PATH
+FFMPEG_BIN = r"C:\Program Files\Jellyfin\Server\ffmpeg.exe"  # Set to full path if not in PATH
 OLLAMA_BASE_URL = "http://localhost:11434"
 OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
 FRAMES_DIR_WIDTH = 720

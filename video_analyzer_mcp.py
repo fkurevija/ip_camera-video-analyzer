@@ -37,7 +37,7 @@ OLLAMA_BASE_URL = "http://localhost:11434"
 OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
 FRAMES_DIR_WIDTH = 720
 FRAMES_FPS = 0.5
-MAX_FRAMES = 15
+MAX_FRAMES = 6  # Keep under Ollama's 4096 token context limit (~6 frames at 720px)
 
 mcp = FastMCP("ip-camera-video-analyzer")
 
@@ -201,7 +201,7 @@ def analyze_with_ollama(frames_b64: List[str], question: str,
         "keep_alive": 0,  # Unload model from VRAM immediately
     }
 
-    with httpx.Client(timeout=120.0) as client:
+    with httpx.Client(timeout=300.0) as client:
         resp = client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
         resp.raise_for_status()
         data = resp.json()

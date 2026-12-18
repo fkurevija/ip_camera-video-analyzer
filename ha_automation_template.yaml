@@ -1,0 +1,39 @@
+# Home Assistant automation for Reolink camera clip recording
+# Save to: your HA automations.yaml
+# on your Home Assistant server
+#
+# Prerequisites:
+# - Reolink camera integrated in HA
+# - CIFS share mounted at /mnt/reolink on your HA server
+# - Replace entity_ids below with your actual camera/sensor entities
+
+alias: "Record Reolink clip on person detection"
+description: "Record a 30-second clip on person detection, saved to Windows share"
+trigger:
+  - platform: state
+    entity_id: binary_sensor.garage_camera_person
+    to: "on"
+condition: []
+action:
+  - service: camera.record
+    target:
+      entity_id: camera.garage_camera
+    data:
+      duration: 30
+      filename: /mnt/reolink/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
+mode: single
+
+# Optional: Package detection automation
+# alias: "Record Reolink clip on package detection"
+# trigger:
+#   - platform: state
+#     entity_id: binary_sensor.garage_camera_package
+#     to: "on"
+# action:
+#   - service: camera.record
+#     target:
+#       entity_id: camera.garage_camera
+#     data:
+#       duration: 30
+#       filename: /mnt/reolink/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_package.mp4
+# mode: single

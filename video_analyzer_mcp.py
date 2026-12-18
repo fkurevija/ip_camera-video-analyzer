@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""
+Reolink Video Analyzer MCP Server
+
+Provides on-demand video analysis via FastMCP over stdio.
+Two tiers:
+  Tier 1 (default): Extract still frames via ffmpeg + optional Whisper audio
+    transcription, analyze with Ollama vision model, then fully unload VRAM.
+  Tier 2 (native_video): Placeholder for raw .mp4 escalation.
+
+Designed for zero-idle-GPU: Ollama model is unloaded after each call
+(keep_alive: 0), and the MCP server process exits when stdin closes.
+"""
+
+import asyncio
+import base64
+import os
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from fastmcp import FastMCP
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+FFMPEG_BIN = "ffmpeg"  # Set to full path if not in PATH
+OLLAMA_BASE_URL = "http://localhost:11434"
+OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
+FRAMES_DIR_WIDTH = 720
+FRAMES_FPS = 0.5
+MAX_FRAMES = 15
+
+mcp = FastMCP("reolink-video-analyzer")
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _run_ffmpeg(args: List[str], timeout: int = 120) -> subprocess.CompletedProcess:
+    """Run ffmpeg, raising on failure."""
+    return subprocess.run(
+        [FFMPEG_BIN, "-hide_banner", "-loglevel", "error", "-y"] + args,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def extract_frames(video_path: str, tmpdir: str) -> List[str]:
+    """Extract keyframes from an MP4. Returns list of frame image paths."""
+    frame_pattern = os.path.join(tmpdir, "frame_%03d.jpg")
+    result = _run_ffmpeg([
+        "-i", video_path,
+        "-vf", f"fps={FRAMES_FPS},scale={FRAMES_DIR_WIDTH}:-2",
+        "-frames:v", str(MAX_FRAMES),
+        frame_pattern,
+    ])
+    if result.returncode != 0:
+        raise RuntimeError(f"ffmpeg frame extraction failed: {result.stderr}")
+    return sorted(
+        os.path.join(tmpdir, f) for f in os.listdir(tmpdir) if f.startswith("frame_")
+    )
+
+
+def extract_audio(video_path: str, tmpdir: str) -> Optional[str]:
+    """Extract 16 kHz mono WAV audio. Returns path or None if no audio."""
+    wav_path = os.path.join(tmpdir, "audio.wav")
+    result = _run_ffmpeg([
+        "-i", video_path,
+        "-vn",
+        "-acodec", "pcm_s16le",
+        "-ar", "16000",
+        "-ac", "1",
+        wav_path,
+    ])
+    if result.returncode != 0:
+        # No audio stream is not fatal
+        return None
+    return wav_path if os.path.exists(wav_path) else None
+
+
+def transcribe_audio(wav_path: str) -> str:
+    """Transcribe WAV audio with faster-whisper."""
+    from faster_whisper import WhisperModel
+    import numpy as np
+    import wave
+
+    model = WhisperModel("base.en", device="cpu", compute_type="int8")
+
+    # Read WAV using stdlib wave to avoid av/metadata_errors incompatibility
+    with wave.open(wav_path, "rb") as wf:
+        n_channels = wf.getnchannels()
+        sample_width = wf.getsampwidth()
+        framerate = wf.getframerate()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    # Convert to mono float32 numpy array
+    if sample_width == 2:
+        audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sample_width == 1:
+        audio = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128) / 128.0
+    else:
+        audio = np.frombuffer(raw, dtype=np.float32)
+
+    if n_channels > 1:
+        audio = audio.reshape(-1, n_channels).mean(axis=1)
+
+    segments, _ = model.transcribe(audio, beam_size=5)
+    return " ".join(seg.text for seg in segments)
+
+
+def image_to_base64(path: str) -> str:
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode("utf-8")
+
+
+def analyze_with_ollama(frames_b64: List[str], question: str,
+                        transcript: Optional[str] = None) -> str:
+    """Send frames (+optional transcript) to Ollama vision model.
+    Uses keep_alive: 0 so the model unloads from VRAM immediately."""
+    import httpx
+
+    # Build text content
+    text_parts = [f"Question: {question}"]
+    if transcript:
+        text_parts.append(f"Audio transcript: {transcript}")
+    text_parts.append(
+        "Answer concisely. If the answer is yes/no, start with YES or NO."
+    )
+
+    messages = [{
+        "role": "user",
+        "content": "\n".join(text_parts),
+        "images": frames_b64,  # Ollama expects images as base64 array
+    }]
+
+    payload = {
+        "model": OLLAMA_VISION_MODEL,
+        "messages": messages,
+        "stream": False,
+        "keep_alive": 0,  # Unload model from VRAM immediately
+    }
+
+    with httpx.Client(timeout=120.0) as client:
+        resp = client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
+        resp.raise_for_status()
+        data = resp.json()
+    return data.get("message", {}).get("content", "")
+
+
+def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Find MP4 files in folder, optionally filtered by date prefix.
+    
+    Matches filenames containing YYYYMMDD (e.g., Garage Camera_00_20261217192801.mp4).
+    """
+    folder_path = Path(folder)
+    if not folder_path.exists():
+        return []
+
+    clips = []
+    date_compact = None
+    if date_str:
+        # Convert YYYY-MM-DD to YYYYMMDD for filename matching
+        try:
+            dt = datetime.strptime(date_str, "%Y-%m-%d")
+            date_compact = dt.strftime("%Y%m%d")
+        except ValueError:
+            pass
+
+    for f in sorted(folder_path.rglob("*.mp4")):
+        if date_compact and date_compact not in f.name:
+            continue
+        stat = f.stat()
+        clips.append({
+            "path": str(f),
+            "name": f.name,
+            "size": stat.st_size,
+            "mtime": datetime.fromtimestamp(stat.st_mtime),
+        })
+    return clips
+
+
+# ---------------------------------------------------------------------------
+# MCP Tools
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+async def analyze_video(
+    video_path: str,
+    question: str,
+    include_audio: bool = False,
+    mode: str = "frames",
+) -> str:
+    """Analyze a single local MP4 video file.
+
+    Args:
+        video_path: Absolute path to the .mp4 file.
+        question: Question to answer about the video.
+        include_audio: Whether to extract and transcribe audio.
+        mode: "frames" (default) or "native_video" (placeholder).
+    """
+    if mode == "native_video":
+        return (
+            "native_video mode is not yet implemented. "
+            "Use mode='frames' for still-frame analysis."
+        )
+
+    if not os.path.isfile(video_path):
+        return f"Error: File not found: {video_path}"
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        # Extract frames
+        frames = extract_frames(video_path, tmpdir)
+        frames_b64 = [image_to_base64(f) for f in frames]
+
+        # Optional audio
+        transcript = None
+        if include_audio:
+            wav_path = extract_audio(video_path, tmpdir)
+            if wav_path:
+                transcript = transcribe_audio(wav_path)
+
+        result = analyze_with_ollama(frames_b64, question, transcript)
+
+    return result
+
+
+@mcp.tool()
+async def check_clips_by_date(
+    date: str,
+    question: str,
+    folder: str = "/media/deliveries",
+    include_audio: bool = False,
+    mode: str = "frames",
+) -> str:
+    """Analyze all clips from a specific date folder.
+
+    Args:
+        date: Date string in YYYY-MM-DD format (matches filename prefix).
+        question: Question to answer about the clips.
+        folder: Directory containing MP4 clips.
+        include_audio: Whether to extract and transcribe audio.
+        mode: "frames" (default) or "native_video".
+    """
+    clips = find_clip_files(folder, date)
+    if not clips:
+        return f"No clips found in {folder} for date {date}"
+
+    results = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for clip in clips:
+            frames = extract_frames(clip["path"], tmpdir)
+            frames_b64 = [image_to_base64(f) for f in frames]
+
+            transcript = None
+            if include_audio:
+                wav_path = extract_audio(clip["path"], tmpdir)
+                if wav_path:
+                    transcript = transcribe_audio(wav_path)
+
+            answer = analyze_with_ollama(frames_b64, question, transcript)
+            results.append(
+                f"\n--- {clip['name']} ({clip['size']} bytes) ---\n{answer}"
+            )
+
+    return "\n".join(results)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    mcp.run()

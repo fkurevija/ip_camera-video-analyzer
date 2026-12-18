@@ -1,14 +1,14 @@
-# Reolink Video Analyzer
+# IP Camera Video Analyzer
 
-On-demand video analysis for Reolink security camera footage using local vision models via an MCP server. Zero idle GPU: models unload from VRAM immediately after each call.
+On-demand video analysis for IP camera footage using local vision models via an MCP server. Zero idle GPU: models unload from VRAM immediately after each call.
 
 ## Architecture
 
 ```
-Home Assistant (HA server)
-    └─ triggers on person/package detection
+IP Camera (any brand)
+    └─ detects person/package/motion
     └─ camera.record → saves 30s .mp4 clip to CIFS mount
-    └─ CIFS mount → Windows share → Reolink footage directory
+    └─ CIFS mount → Windows share → footage directory
 
 MCP Server (Windows, Hermes)
     └─ FastMCP over stdio
@@ -24,7 +24,8 @@ MCP Server (Windows, Hermes)
 |------|---------|
 | `video_analyzer_mcp.py` | FastMCP server with `analyze_video` and `check_clips_by_date` tools |
 | `ha_automation_template.yaml` | Home Assistant automation for recording clips on detection |
-| `ftp_server.py` | FTPS server — camera upload path (currently disabled) |
+| `ftp_server.py` | FTPS server — camera upload path (optional) |
+| `cleanup_reolink_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
 
 ## Prerequisites (Windows)
 
@@ -59,8 +60,8 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 
 1. Mount the Windows share:
    ```bash
-   sudo mkdir -p /mnt/reolink
-   sudo mount -t cifs //<windows-host>/Reolink /mnt/reolink -o username=<your-user>,vers=3.0
+   sudo mkdir -p /mnt/footage
+   sudo mount -t cifs //<windows-host>/<share-name> /mnt/footage -o username=<your-user>,vers=3.0
    ```
 
 2. Copy `ha_automation_template.yaml` contents into your HA `automations.yaml`, updating entity IDs to match your camera.

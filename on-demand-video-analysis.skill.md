@@ -1,7 +1,7 @@
 ---
 name: on-demand-video-analysis
 description: "Set up on-demand video analysis via MCP server."
-version: 1.1.0
+version: 1.2.0
 author: Hermes Agent
 license: MIT
 platforms: [windows]
@@ -73,12 +73,14 @@ Expose three tools:
 
 - `analyze_video(video_path, question, include_audio, mode)` — single clip vision analysis
 - `check_clips_by_date(date, question, folder, include_audio, mode)` — all clips for a date vision analysis
-- `analyze_video_ocr(video_path, question, mode)` — read text from video frames (license plates, signs)
+- `analyze_video_ocr(video_path, question, mode)` — run EasyOCR on video frames to read text (e.g., license plates, signs)
+
+**Security:** Path validation via `FOOTAGE_ALLOWED_ROOTS` — rejects path traversal, symlinks outside allowed roots, and any path not under configured footage directories. `validate_path()` runs before any file access on all three MCP tools.
 
 **Frame extraction (ffmpeg):**
-- `fps=0.5`, scale to 720px wide, cap at ~15 frames
+- `fps=0.5`, scale to 720px wide, cap at ~6 frames (kept under Ollama's 4096 token context limit)
 - Output as JPEG to a temp directory (`tempfile.TemporaryDirectory`)
-- ffmpeg is auto-installed via winget if missing
+- ffmpeg is auto-installed via winget if missing from PATH
 
 **Audio extraction (optional, ffmpeg):**
 - 16 kHz mono WAV, then `faster-whisper` with `int8` quantization on CPU
@@ -89,10 +91,13 @@ Expose three tools:
   `image_url` — Ollama's Go struct rejects that shape)
 - Set `keep_alive: 0` so the model unloads from VRAM immediately after response
 - Set `stream: False`
+- Set `options.num_ctx` to 8192 for multi-frame context
+- MAX_FRAMES capped at 6 to stay under the default 4096 token context limit
 
 **EasyOCR call (text reading):**
 - Extract frames via ffmpeg
 - Run EasyOCR on each frame (CPU-only)
+- `question` parameter filters detected text to matches only
 - Returns detected text with confidence scores and bounding boxes
 
 ### 5. Register with Hermes
@@ -152,7 +157,21 @@ python3 -c "import json; data=json.load(open('<ha-config-dir>/.storage/core.enti
 - `references/smb-cifs-setup.md` — Windows SMB share + Linux CIFS mount setup for cross-machine clip storage
 - `templates/ha-camera-automation.yaml` — Home Assistant camera recording automation template
 - `scripts/cleanup-footage.py` — Daily cleanup script to delete clips older than retention window (default 7 days)
-- `scripts/video-analyzer-mcp.py` — FastMCP server for on-demand video analysis: ffmpeg frame extraction, optional Whisper audio transcription, Ollama vision analysis with `keep_alive: 0`, EasyOCR text reading
+- `scripts/video-analyzer-mcp.py` — FastMCP server for on-demand video analysis: ffmpeg frame extraction (auto-installs via winget if missing), optional Whisper audio transcription, Ollama vision analysis with `keep_alive: 0` and `num_ctx: 8192`, EasyOCR text reading, path validation via `FOOTAGE_ALLOWED_ROOTS`
+- `tests/test_video_analyzer.py` — pytest suite for all 3 MCP tools + path validation
+- `tests/test_cleanup_footage.py` — pytest suite for cleanup logic (old/new file deletion, error counting, multi-dir aggregation)
+
+## Testing
+
+Run the test suite:
+
+```cmd
+python3 -m pytest tests/ -v
+```
+
+24 tests cover: path validation, path traversal rejection, file-not-found,
+native-video placeholder, ffmpeg failure handling, per-clip processing,
+OCR question filtering, no-text-detected, and cleanup directory aggregation.
 
 ## Cleanup (scheduled task)
 
@@ -163,3 +182,4 @@ Schedule `scripts/cleanup-footage.py` via Windows Task Scheduler:
 - 7-day retention deletes files older than `RETENTION_DAYS` from all directories listed in `FOOTAGE_DIRS`
 - Task name: `Footage Cleanup`
 - Edit `FOOTAGE_DIRS` in the script when adding new camera directories
+- Edit `FOOTAGE_ALLOWED_ROOTS` in `video_analyzer_mcp.py` when adding new camera directories (path validation allowlist)

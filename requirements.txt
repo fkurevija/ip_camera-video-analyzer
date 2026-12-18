@@ -1,0 +1,7 @@
+mcp
+fastmcp
+faster-whisper
+httpx
+numpy
+easyocr
+pytest

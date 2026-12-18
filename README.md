@@ -30,15 +30,15 @@ MCP Server (Windows, Hermes)
 ## Prerequisites (Windows)
 
 - Python 3.11+
-- `ffmpeg` (available on your system)
+- `ffmpeg` (auto-installed via winget if missing from PATH, or install manually)
 - Ollama installed and running (`ollama serve` on port 11434)
 - Vision model pulled: `ollama pull llava:7b` (~4 GB, fits on 8 GB RTX 3060 Ti)
-- Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr`
+- Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr` (see `requirements.txt`)
 
 ## Install Python Packages
 
 ```cmd
-python3 -m pip install mcp fastmcp faster-whisper httpx numpy easyocr
+python3 -m pip install -r requirements.txt
 ```
 
 ## Start Ollama
@@ -79,6 +79,22 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 Both `analyze_video` tools use Tier 1 analysis (still frames + optional Whisper audio + Ollama vision) with `keep_alive: 0` for zero-idle VRAM.
 
 The `analyze_video_ocr` tool runs EasyOCR on extracted frames — CPU-only, on-demand only. No EasyOCR resources are loaded unless you call this tool.
+
+## Security
+
+All file paths are validated against `FOOTAGE_ALLOWED_ROOTS` in `video_analyzer_mcp.py` before access. Path traversal (`..`), symlinks outside allowed roots, and any path not under the configured footage directories are rejected. Edit `FOOTAGE_ALLOWED_ROOTS` when adding new camera directories.
+
+## Testing
+
+Run the test suite:
+
+```cmd
+python3 -m pytest tests/ -v
+```
+
+24 tests cover path validation, path traversal rejection, file-not-found,
+native-video placeholder, ffmpeg failure handling, per-clip processing,
+OCR question filtering, no-text-detected, and cleanup directory aggregation.
 
 ## Zero-Idle GPU
 

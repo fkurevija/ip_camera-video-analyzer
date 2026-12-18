@@ -38,6 +38,15 @@ OLLAMA_VISION_MODEL = "llava:7b"  # 4.1 GB vision model, fits on 8GB VRAM
 FRAMES_DIR_WIDTH = 720
 FRAMES_FPS = 0.5
 MAX_FRAMES = 6  # Keep under Ollama's 4096 token context limit (~6 frames at 720px)
+OLLAMA_NUM_CTX = 8192  # Ollama context window for multi-frame prompts
+
+# Allowed footage roots — paths outside these are rejected to prevent
+# path traversal / arbitrary file reads via the MCP tools.
+# Edit FOOTAGE_ALLOWED_ROOTS when adding new camera directories.
+FOOTAGE_ALLOWED_ROOTS = [
+    r"D:\Reolink",
+    r"D:\TP-Link",
+]
 
 mcp = FastMCP("ip-camera-video-analyzer")
 
@@ -94,6 +103,46 @@ def ensure_ffmpeg() -> str:
 
 
 FFMPEG_BIN = ensure_ffmpeg()
+
+
+def validate_path(path_str: str, must_be_file: bool = False) -> str:
+    """Validate that a path is under an allowed footage root.
+
+    Resolves the path (following symlinks), rejects '..' traversal,
+    symlinks outside allowed roots, and any path not under
+    FOOTAGE_ALLOWED_ROOTS. Returns the resolved absolute path string.
+
+    Raises ValueError if the path is invalid or not allowed.
+    """
+    p = Path(path_str)
+    # Reject relative paths with '..' before resolution
+    if ".." in p.parts:
+        raise ValueError(f"Path contains '..' traversal: {path_str}")
+
+    try:
+        resolved = p.resolve()
+    except (OSError, ValueError) as e:
+        raise ValueError(f"Cannot resolve path {path_str}: {e}")
+
+    # Reject symlinks that point outside allowed roots
+    if p.is_symlink():
+        if not resolved.is_relative_to(tuple(FOOTAGE_ALLOWED_ROOTS)):
+            raise ValueError(f"Symlink target outside allowed roots: {path_str}")
+
+    # Check the path is under an allowed root
+    if not any(
+        resolved.is_relative_to(root) for root in map(Path, FOOTAGE_ALLOWED_ROOTS)
+    ):
+        raise ValueError(
+            f"Path outside allowed footage roots: {resolved} "
+            f"(allowed: {FOOTAGE_ALLOWED_ROOTS})"
+        )
+
+    if must_be_file and not resolved.is_file():
+        raise ValueError(f"Not a file or does not exist: {resolved}")
+
+    return str(resolved)
+
 
 def _run_ffmpeg(args: List[str], timeout: int = 120) -> subprocess.CompletedProcess:
     """Run ffmpeg, raising on failure."""
@@ -199,6 +248,7 @@ def analyze_with_ollama(frames_b64: List[str], question: str,
         "messages": messages,
         "stream": False,
         "keep_alive": 0,  # Unload model from VRAM immediately
+        "options": {"num_ctx": OLLAMA_NUM_CTX},
     }
 
     with httpx.Client(timeout=300.0) as client:
@@ -284,12 +334,16 @@ async def analyze_video(
             "Use mode='frames' for still-frame analysis."
         )
 
-    if not os.path.isfile(video_path):
-        return f"Error: File not found: {video_path}"
+    try:
+        video_path = validate_path(video_path, must_be_file=True)
+    except ValueError as e:
+        return f"Error: {e}"
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Extract frames
-        frames = extract_frames(video_path, tmpdir)
+        try:
+            frames = extract_frames(video_path, tmpdir)
+        except Exception as e:
+            return f"Error: ffmpeg frame extraction failed: {e}"
         frames_b64 = [image_to_base64(f) for f in frames]
 
         # Optional audio
@@ -308,7 +362,7 @@ async def analyze_video(
 async def check_clips_by_date(
     date: str,
     question: str,
-    folder: str = "/media/deliveries",
+    folder: str = "D:\\Reolink",
     include_audio: bool = False,
     mode: str = "frames",
 ) -> str:
@@ -321,6 +375,11 @@ async def check_clips_by_date(
         include_audio: Whether to extract and transcribe audio.
         mode: "frames" (default) or "native_video".
     """
+    try:
+        folder = validate_path(folder)
+    except ValueError as e:
+        return f"Error: {e}"
+
     clips = find_clip_files(folder, date)
     if not clips:
         return f"No clips found in {folder} for date {date}"
@@ -359,17 +418,27 @@ async def analyze_video_ocr(
         question: What text to look for (e.g., "license plate", "delivery label").
         mode: "frames" (default) for still-frame OCR.
     """
-    if not os.path.isfile(video_path):
-        return f"Error: File not found: {video_path}"
+    try:
+        video_path = validate_path(video_path, must_be_file=True)
+    except ValueError as e:
+        return f"Error: {e}"
 
     all_results = []
+    q_lower = question.lower().strip() if question else ""
     with tempfile.TemporaryDirectory() as tmpdir:
-        frames = extract_frames(video_path, tmpdir)
+        try:
+            frames = extract_frames(video_path, tmpdir)
+        except Exception as e:
+            return f"Error: ffmpeg frame extraction failed: {e}"
         for frame_path in frames:
             ocr_results = ocr_image(frame_path)
             for result in ocr_results:
+                text = result["text"]
+                # If a question was provided, filter to matching text only
+                if q_lower and q_lower not in text.lower():
+                    continue
                 all_results.append(
-                    f"{os.path.basename(frame_path)}: '{result['text']}' "
+                    f"{os.path.basename(frame_path)}: '{text}' "
                     f"(confidence: {result['confidence']})"
                 )
 

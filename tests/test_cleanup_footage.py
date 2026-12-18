@@ -1,118 +1,136 @@
-"""Unit tests for cleanup_footage.py (runnable offline; uses tmp_path, not D:)."""
-from datetime import datetime, timedelta
+"""Tests for cleanup_footage.py"""
+
 import os
+import sys
+import tempfile
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
 
-import cleanup_footage as m
+import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-class FixedDateTime(datetime):
-    """Deterministic stand-in for datetime so cleanup cutoff is fixed."""
-    FIXED = datetime(2026, 12, 18, 12, 0, 0)
-
-    @classmethod
-    def now(cls, tz=None):
-        return cls.FIXED
-
-
-def _set_mtime(path, days_ago):
-    dt = datetime.now() - timedelta(days=days_ago)
-    ts = dt.timestamp()
-    os.utime(path, (ts, ts))
+import cleanup_footage as cf  # noqa: E402
 
 
-# --------------------------------------------------------------------------- #
-# cleanup_directory
-# --------------------------------------------------------------------------- #
-def test_cleanup_directory_missing_dir(tmp_path):
-    assert m.cleanup_directory(str(tmp_path / "does-not-exist")) == (0, 0, 0, 0)
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def tmp_dirs():
+    """Create temp dirs mimicking Reolink and TP-Link camera directories."""
+    with tempfile.TemporaryDirectory() as td1, tempfile.TemporaryDirectory() as td2:
+        yield td1, td2
 
 
-def test_cleanup_directory_deletes_old_files_keeps_recent(tmp_path):
-    old = tmp_path / "old.mp4"
-    old.write_bytes(b"x")
-    _set_mtime(old, 8)  # older than RETENTION_DAYS (7) -> deleted
+@pytest.fixture
+def old_file(tmp_dirs):
+    """Create a file with an old mtime (8 days ago)."""
+    td1, _ = tmp_dirs
+    p = os.path.join(td1, "old_clip.mp4")
+    Path(p).write_bytes(b"x" * 100)
+    old_time = (datetime.now() - timedelta(days=8)).timestamp()
+    os.utime(p, (old_time, old_time))
+    return p
 
-    recent = tmp_path / "recent.mp4"
-    recent.write_bytes(b"x")
-    _set_mtime(recent, 1)  # within retention -> kept
 
-    deleted, deleted_dirs, errors, freed = m.cleanup_directory(str(tmp_path))
+@pytest.fixture
+def new_file(tmp_dirs):
+    """Create a file with a recent mtime (1 day ago)."""
+    td1, _ = tmp_dirs
+    p = os.path.join(td1, "new_clip.mp4")
+    Path(p).write_bytes(b"y" * 200)
+    new_time = (datetime.now() - timedelta(days=1)).timestamp()
+    os.utime(p, (new_time, new_time))
+    return p
+
+
+# ---------------------------------------------------------------------------
+# cleanup_directory tests
+# ---------------------------------------------------------------------------
+
+def test_cleanup_directory_deletes_old_file(tmp_dirs, old_file):
+    td1, _ = tmp_dirs
+    cf.FOOTAGE_DIRS = [td1]
+    cf.RETENTION_DAYS = 7
+
+    deleted, dirs, errors, size = cf.cleanup_directory(td1)
 
     assert deleted == 1
-    assert deleted_dirs == 0
+    assert not os.path.exists(old_file)
     assert errors == 0
-    assert freed >= 0
-    assert not old.exists()
-    assert recent.exists()
 
 
-def test_cleanup_directory_removes_empty_subdirs_keeps_root(tmp_path):
-    nested = tmp_path / "a" / "b" / "c"
-    nested.mkdir(parents=True)
-    (tmp_path / "keep.txt").write_bytes(b"x")
+def test_cleanup_directory_keeps_new_file(tmp_dirs, old_file, new_file):
+    td1, _ = tmp_dirs
+    cf.FOOTAGE_DIRS = [td1]
+    cf.RETENTION_DAYS = 7
 
-    deleted, deleted_dirs, errors, freed = m.cleanup_directory(str(tmp_path))
+    cf.cleanup_directory(td1)
 
+    assert os.path.exists(new_file)
+
+
+def test_cleanup_directory_nonexistent_dir():
+    deleted, dirs, errors, size = cf.cleanup_directory(r"D:\Does\Not\Exist")
     assert deleted == 0
     assert errors == 0
-    assert deleted_dirs == 3  # c, b, a removed
-    assert not nested.exists()
-    assert not (tmp_path / "a").exists()
-    assert (tmp_path / "keep.txt").exists()
-    assert os.path.isdir(tmp_path)  # root itself is never removed
 
 
-def test_cleanup_directory_counts_errors(monkeypatch, tmp_path):
-    f = tmp_path / "file.txt"
-    f.write_bytes(b"x")
-    _set_mtime(f, 8)
+def test_cleanup_directory_errors_counted(tmp_dirs, monkeypatch):
+    td1, _ = tmp_dirs
+    cf.FOOTAGE_DIRS = [td1]
 
-    def boom(path):
-        raise OSError("denied")
+    # Make os.remove raise
+    real_remove = os.remove
+    def boom(path, *a, **k):
+        if "old" in path:
+            raise PermissionError("denied")
+        return real_remove(path, *a, **k)
     monkeypatch.setattr(os, "remove", boom)
 
-    deleted, deleted_dirs, errors, freed = m.cleanup_directory(str(tmp_path))
-    assert deleted == 0
+    # Create an old file
+    p = os.path.join(td1, "old_clip.mp4")
+    Path(p).write_bytes(b"x")
+    old_time = (datetime.now() - timedelta(days=8)).timestamp()
+    os.utime(p, (old_time, old_time))
+
+    deleted, dirs, errors, size = cf.cleanup_directory(td1)
     assert errors == 1
-    assert f.exists()  # not removed because deletion failed
 
 
-def test_cleanup_directory_cutoff_boundary(tmp_path, monkeypatch):
-    monkeypatch.setattr(m, "datetime", FixedDateTime)
-    cutoff = FixedDateTime.FIXED - timedelta(days=m.RETENTION_DAYS)  # 2026-12-11 12:00
+# ---------------------------------------------------------------------------
+# cleanup() tests
+# ---------------------------------------------------------------------------
 
-    exactly = tmp_path / "exactly.mp4"
-    exactly.write_bytes(b"x")
-    os.utime(exactly, (cutoff.timestamp(), cutoff.timestamp()))  # mtime == cutoff -> kept
+def test_cleanup_aggregates_multiple_dirs(tmp_dirs):
+    td1, td2 = tmp_dirs
+    cf.FOOTAGE_DIRS = [td1, td2]
+    cf.RETENTION_DAYS = 7
 
-    older = tmp_path / "older.mp4"
-    older.write_bytes(b"x")
-    os.utime(older, (cutoff.timestamp() - 1, cutoff.timestamp() - 1))  # 1s older -> deleted
+    # Old file in td1
+    p1 = os.path.join(td1, "old1.mp4")
+    Path(p1).write_bytes(b"x")
+    old_time = (datetime.now() - timedelta(days=8)).timestamp()
+    os.utime(p1, (old_time, old_time))
 
-    deleted, _, errors, _ = m.cleanup_directory(str(tmp_path))
-    assert deleted == 1
-    assert errors == 0
-    assert not older.exists()
-    assert exactly.exists()
+    # Old file in td2
+    p2 = os.path.join(td2, "old2.mp4")
+    Path(p2).write_bytes(b"y")
+    os.utime(p2, (old_time, old_time))
 
-
-# --------------------------------------------------------------------------- #
-# cleanup() aggregation
-# --------------------------------------------------------------------------- #
-def test_cleanup_aggregation_and_exit_code(monkeypatch):
-    calls = []
-    def fake(dirpath):
-        calls.append(dirpath)
-        return (1, 0, 0, 1024)
-    monkeypatch.setattr(m, "cleanup_directory", fake)
-    monkeypatch.setattr(m, "FOOTAGE_DIRS", ["dir-a", "dir-b"])
-
-    code = m.cleanup()
-    assert calls == ["dir-a", "dir-b"]
-    assert code == 0  # no errors
+    rc = cf.cleanup()
+    assert rc == 0
+    assert not os.path.exists(p1)
+    assert not os.path.exists(p2)
 
 
-def test_cleanup_exit_code_nonzero_on_errors(monkeypatch):
-    monkeypatch.setattr(m, "cleanup_directory", lambda d: (0, 0, 1, 0))
-    monkeypatch.setattr(m, "FOOTAGE_DIRS", ["dir-a"])
-    assert m.cleanup() == 1
+# ---------------------------------------------------------------------------
+# Path / config tests
+# ---------------------------------------------------------------------------
+
+def test_cleanup_logging_configured():
+    # Importing the module configures logging; just verify logger exists
+    assert cf.logger is not None

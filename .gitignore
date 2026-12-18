@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
-*.key
 *.crt
+*.key
+.pytest_cache/
 *.log
 .DS_Store
+.vscode/

@@ -25,7 +25,7 @@ MCP Server (Windows, Hermes)
 | `video_analyzer_mcp.py` | FastMCP server with `analyze_video` and `check_clips_by_date` tools |
 | `ha_automation_template.yaml` | Home Assistant automation for recording clips on detection |
 | `ftp_server.py` | FTPS server — camera upload path (optional) |
-| `cleanup_reolink_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
+| `cleanup_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
 
 ## Prerequisites (Windows)
 

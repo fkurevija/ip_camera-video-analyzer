@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Footage cleanup - deletes files older than RETENTION_DAYS from camera directories.
 
-Run manually: python cleanup_reolink_footage.py
+Run manually: python cleanup_footage.py
 Or schedule via Windows Task Scheduler.
 """
 

@@ -74,8 +74,8 @@ def test_cleanup_directory_keeps_new_file(tmp_dirs, old_file, new_file):
     assert os.path.exists(new_file)
 
 
-def test_cleanup_directory_nonexistent_dir():
-    deleted, dirs, errors, size = cf.cleanup_directory(r"D:\Does\Not\Exist")
+def test_cleanup_directory_nonexistent_dir(tmp_path):
+    deleted, dirs, errors, size = cf.cleanup_directory(os.path.join(tmp_path, "does", "not", "exist"))
     assert deleted == 0
     assert errors == 0
 

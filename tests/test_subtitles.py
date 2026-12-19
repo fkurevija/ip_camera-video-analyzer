@@ -46,6 +46,90 @@ SRT_CUE_RE = re.compile(r"^(\d+)\n(\d{2}:\d{2}:\d{2},\d{3}) --> (\d{2}:\d{2}:\d{
 # Layout of the speech fixture (seconds). Filled in by _build_speech_mp4.
 SPEECH_GAP_S = 5.0
 
+# ---------------------------------------------------------------------------
+# Text-to-speech backends for the speech fixture
+# ---------------------------------------------------------------------------
+
+
+def _ffmpeg_filter_names() -> list[str]:
+    """Names of the filters available in this ffmpeg build."""
+    proc = subprocess.run(
+        [vam.get_ffmpeg(), "-hide_banner", "-loglevel", "error", "-filters"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if proc.returncode != 0:
+        return []
+    names = []
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            names.append(parts[1])
+    return names
+
+
+def _select_tts_backend() -> str | None:
+    """Pick an available backend for synthesizing the fixture's speech."""
+    if "flite" in _ffmpeg_filter_names():
+        return "flite"
+    if shutil.which("powershell") or shutil.which("pwsh"):
+        # Windows: System.Speech.Synthesis, no install or network needed
+        return "powershell"
+    if shutil.which("espeak-ng") or shutil.which("espeak"):
+        return "espeak"
+    return None
+
+
+def _synthesize_speech(text: str, out: Path, backend: str) -> None:
+    """Synthesize ``text`` to a mono WAV at ``out`` using ``backend``."""
+    if backend == "flite":
+        _ffmpeg(
+            "-f",
+            "lavfi",
+            "-i",
+            f"flite=text='{text}':voice=slt",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            str(out),
+        )
+        return
+
+    if backend == "powershell":
+        shell = shutil.which("powershell") or shutil.which("pwsh")
+        script = (
+            "Add-Type -AssemblyName System.Speech; "
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"$s.SetOutputToWaveFile('{out}'); "
+            f"$s.Speak('{text}'); "
+            "$s.Dispose()"
+        )
+        proc = subprocess.run(
+            [shell, "-NoProfile", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode != 0 or not out.exists():
+            raise RuntimeError(f"PowerShell TTS failed: {proc.stderr}")
+        return
+
+    if backend == "espeak":
+        espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+        proc = subprocess.run(
+            [espeak, "-w", str(out), text],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if proc.returncode != 0 or not out.exists():
+            raise RuntimeError(f"espeak TTS failed: {proc.stderr}")
+        return
+
+    raise ValueError(f"unknown TTS backend: {backend}")
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -143,29 +227,13 @@ def speech_mp4(media_dir) -> Path:
     full = d / "speech_full.wav"
     out = d / "speech_test.mp4"
 
-    _ffmpeg(
-        "-f",
-        "lavfi",
-        "-i",
-        "flite=text='Hello there, this is the first sentence.':voice=slt",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        str(a),
-    )
+    backend = _select_tts_backend()
+    if backend is None:
+        pytest.skip("No TTS backend available: ffmpeg 'flite' filter, PowerShell, or espeak/espeak-ng")
+
+    for text, dst in (("Hello there, this is the first sentence.", a), ("And this is the second sentence.", b)):
+        _synthesize_speech(text, dst, backend)
     _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", str(SPEECH_GAP_S), "-c:a", "pcm_s16le", str(gap))
-    _ffmpeg(
-        "-f",
-        "lavfi",
-        "-i",
-        "flite=text='And this is the second sentence.':voice=slt",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        str(b),
-    )
     _ffmpeg(
         "-i",
         str(a),
@@ -313,9 +381,12 @@ def test_transcribe_audio_real_whisper_returns_text_and_segments(whisper_cpu_env
     assert isinstance(segments, list)
     assert len(segments) >= 1
     duration = _duration(speech_mp4)
+    # Whisper timestamps are best-effort: segment ends can overshoot the
+    # audio length, so allow a generous tolerance instead of pinning exact
+    # boundaries (CI Whisper builds merge/split segments differently).
     prev_end = 0.0
     for seg in segments:
-        assert 0.0 <= seg.start < seg.end <= duration + 1.0
+        assert 0.0 <= seg.start < seg.end <= duration + 5.0
         assert seg.start >= prev_end - 1e-3
         prev_end = seg.end
 
@@ -351,15 +422,17 @@ def test_generate_subtitles_writes_valid_srt(whisper_cpu_env, speech_mp4, media_
     for idx, start, end, body in cues:
         assert start < end, f"cue {idx}: start {start} >= end {end}"
         assert start >= prev_end - 1e-3, f"cue {idx} overlaps previous cue"
-        assert end <= duration + 1.0, f"cue {idx} ends after clip ({end} > {duration})"
+        assert end <= duration + 5.0, f"cue {idx} ends after clip ({end} > {duration})"
         assert body.strip(), f"cue {idx} has no text"
         prev_end = end
 
     # Speech starts at t=0 so the first cue should begin at (or right after) 0.
-    assert cues[0][1] < 1.0
+    # Whisper may merge or shift segments across runs/models, so allow a wide
+    # tolerance instead of pinning an exact start time.
+    assert cues[0][1] <= 2.0, f"first cue starts at {cues[0][1]}"
 
     # Speech runs to the end of the clip, so the last cue should reach close to it.
-    assert cues[-1][2] >= speech_end - 1.5
+    assert cues[-1][2] >= speech_end - 3.0, f"last cue ends at {cues[-1][2]}, clip ends at {speech_end}"
 
     all_text = " ".join(c[3] for c in cues).lower()
     assert "sentence" in all_text

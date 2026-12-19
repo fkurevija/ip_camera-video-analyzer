@@ -38,6 +38,26 @@ def tmp_frames(tmp_path):
     return frames
 
 
+@pytest.fixture
+def footage_root(tmp_path):
+    """Temp footage root used in place of the Windows-only D:\\Reolink path.
+
+    Tests set vam.FOOTAGE_ALLOWED_ROOTS to this so path validation behaves
+    identically on Windows, Linux, and macOS CI.
+    """
+    root = tmp_path / "footage"
+    root.mkdir()
+    return str(root)
+
+
+@pytest.fixture
+def outside_root(tmp_path):
+    """A directory deliberately outside FOOTAGE_ALLOWED_ROOTS."""
+    root = tmp_path / "outside"
+    root.mkdir()
+    return str(root)
+
+
 # ---------------------------------------------------------------------------
 # validate_path tests
 # ---------------------------------------------------------------------------
@@ -52,10 +72,10 @@ def test_validate_path_allowed_file():
         assert result == str(Path(p).resolve())
 
 
-def test_validate_path_traversal_rejected():
-    vam.FOOTAGE_ALLOWED_ROOTS = [r"D:\Reolink"]
+def test_validate_path_traversal_rejected(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     with pytest.raises(ValueError, match=r"\.\."):
-        vam.validate_path(r"D:\Reolink\..\Windows\system32", must_be_file=False)
+        vam.validate_path(os.path.join(footage_root, "..", "windows", "system32"), must_be_file=False)
 
 
 def test_validate_path_outside_root_rejected():
@@ -67,10 +87,10 @@ def test_validate_path_outside_root_rejected():
             vam.validate_path(p, must_be_file=True)
 
 
-def test_validate_path_nonexistent_file():
-    vam.FOOTAGE_ALLOWED_ROOTS = [r"D:\Reolink"]
+def test_validate_path_nonexistent_file(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     with pytest.raises(ValueError, match="Not a file"):
-        vam.validate_path(r"D:\Reolink\nonexistent.mp4", must_be_file=True)
+        vam.validate_path(os.path.join(footage_root, "nonexistent.mp4"), must_be_file=True)
 
 
 # ---------------------------------------------------------------------------
@@ -78,10 +98,11 @@ def test_validate_path_nonexistent_file():
 # ---------------------------------------------------------------------------
 
 
-def test_analyze_video_file_not_found():
+def test_analyze_video_file_not_found(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     result = _run(
         vam.analyze_video(
-            video_path=r"D:\Reolink\nonexistent.mp4",
+            video_path=os.path.join(footage_root, "nonexistent.mp4"),
             question="test",
             include_audio=False,
             mode="frames",
@@ -90,10 +111,11 @@ def test_analyze_video_file_not_found():
     assert "Error: Not a file" in result
 
 
-def test_analyze_video_path_outside_root():
+def test_analyze_video_path_outside_root(footage_root, outside_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     result = _run(
         vam.analyze_video(
-            video_path=r"C:\Windows\system32\evil.mp4",
+            video_path=os.path.join(outside_root, "evil.mp4"),
             question="test",
             include_audio=False,
             mode="frames",
@@ -103,10 +125,10 @@ def test_analyze_video_path_outside_root():
     assert "outside allowed footage roots" in result
 
 
-def test_analyze_video_native_video_placeholder():
+def test_analyze_video_native_video_placeholder(footage_root):
     result = _run(
         vam.analyze_video(
-            video_path=r"D:\Reolink\test.mp4",
+            video_path=os.path.join(footage_root, "test.mp4"),
             question="test",
             include_audio=False,
             mode="native_video",
@@ -164,15 +186,16 @@ def test_analyze_video_ffmpeg_failure(tmp_frames, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_check_clips_by_date_no_clips(monkeypatch):
-    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [r"D:\Reolink"])
+def test_check_clips_by_date_no_clips(monkeypatch, footage_root):
+    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [footage_root])
     monkeypatch.setattr(vam, "find_clip_files", lambda folder, date: [])
-    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=r"D:\Reolink"))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=footage_root))
     assert "No clips found" in result
 
 
-def test_check_clips_by_date_path_validation():
-    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=r"C:\Windows"))
+def test_check_clips_by_date_path_validation(monkeypatch, footage_root, outside_root):
+    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [footage_root])
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=outside_root))
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
@@ -202,10 +225,11 @@ def test_check_clips_by_date_per_clip(tmp_frames, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_analyze_video_ocr_file_not_found():
+def test_analyze_video_ocr_file_not_found(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     result = _run(
         vam.analyze_video_ocr(
-            video_path=r"D:\Reolink\nonexistent.mp4",
+            video_path=os.path.join(footage_root, "nonexistent.mp4"),
             question="license plate",
             mode="frames",
         )
@@ -213,10 +237,11 @@ def test_analyze_video_ocr_file_not_found():
     assert "Error: Not a file" in result
 
 
-def test_analyze_video_ocr_path_outside_root():
+def test_analyze_video_ocr_path_outside_root(footage_root, outside_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     result = _run(
         vam.analyze_video_ocr(
-            video_path=r"C:\Windows\evil.mp4",
+            video_path=os.path.join(outside_root, "evil.mp4"),
             question="license plate",
             mode="frames",
         )

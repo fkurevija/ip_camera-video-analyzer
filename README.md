@@ -118,19 +118,21 @@ media-of-moria today.
 **B) FFmpeg RTSP video recording** — Record a 30-second `.mp4` from the camera's
 RTSP stream instead:
 
-1. In the Tapo app: Camera Settings → Privacy → enable **RTSP ONVIF** (this
-   creates/sets a password for RTSP access).
+1. In the Tapo app: Camera Settings → Privacy Mode → check if RTSP ONVIF is
+   available (removed from some firmware versions; if missing, use snapshot instead).
+   If available, enable it — this creates/sets a password for RTSP access.
 2. Find the camera IP: Tapo app → Device Settings → Device Info → IP address.
 3. RTSP URL format: `rtsp://admin:<password>@<camera-ip>:554/stream1` (main
    stream) or `/stream2` (lower-res sub stream).
-4. Add a `shell_command` to HA `configuration.yaml`:
+4. Add a `shell_command` to HA `configuration.yaml`. Tapo cameras may stream
+   audio as PCM A-law, which MP4 doesn't support — use `-an` to drop audio:
 
 ```yaml
 shell_command:
   record_tp_link_ffmpeg: >
     ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i
     "rtsp://admin:<password>@<camera-ip>:554/stream1"
-    -t 30 -c copy -f mp4 -y "/mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4"
+    -t 30 -an -c copy -f mp4 -y "/mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4"
 ```
 
 5. Replace the `camera.snapshot` action in your TP-Link automation with a call

@@ -63,17 +63,21 @@
 # Alternative: FFmpeg RTSP recording for TP-Link (video instead of snapshot)
 # Requires the camera's RTSP URL. Find it via:
 #   Tapo app → Device Settings → Device Info → IP address
-#   Tapo app → Camera Settings → Privacy → enable RTSP ONVIF (creates a password)
+#   Tapo app → Camera Settings → Privacy Mode → check if RTSP ONVIF is available
+#     (removed from some firmware versions; if missing, use camera.snapshot instead)
 # RTSP URL format: rtsp://admin:<password>@<camera-ip>:554/stream1  (main stream)
 #                              rtsp://admin:<password>@<camera-ip>:554/stream2  (sub stream, lower res)
 # Dummy example (replace with your camera's actual IP and password):
-#   rtsp://admin:tapo12345@192.168.2.100:554/stream1
+#   rtsp://admin:***@192.168.2.100:554/stream1
+#
+# NOTE: Tapo cameras may stream audio as PCM A-law, which MP4 doesn't support.
+# Use -an to drop audio (or -c:a aac to re-encode).
 #
 # You also need a shell_command in configuration.yaml:
 # shell_command:
 #   record_tp_link_ffmpeg: >
 #     ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i "rtsp://admin:<password>@<camera-ip>:554/stream1"
-#     -t 30 -c copy -f mp4 -y "/mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4"
+#     -t 30 -an -c copy -f mp4 -y "/mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4"
 # - id: record_tp_link_office_ffmpeg_on_person_detection
 #   alias: record_tp_link_office_ffmpeg_on_person_detection
 #   description: Record 30-second video from RTSP stream on person detection

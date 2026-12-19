@@ -34,6 +34,8 @@ MCP Server (Windows, Hermes)
 - Ollama installed and running (`ollama serve` on port 11434)
 - Vision model pulled: `ollama pull llava:7b` (~4 GB, fits on 8 GB RTX 3060 Ti)
 - Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr` (see `requirements.txt`)
+- Home Assistant (external server, optional) — required if you want camera detection automations to record clips into the footage directory that the MCP server reads from. See `ha_automation_template.yaml` for the automation template.
+- CUDA Toolkit 12.x (optional) — required for GPU acceleration with `large-v3` model. Requires `cublas64_12.dll` on PATH.
 
 ## Install Python Packages
 

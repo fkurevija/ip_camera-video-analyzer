@@ -29,7 +29,7 @@ MCP Server (Windows, Hermes)
 | `src/ftp_server.py` | FTPS server — camera upload path (optional) |
 | `src/cleanup_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
 | `src/transcribe_all.py` | Batch transcription CLI with checkpoint/resume |
-| `run_transcribe.bat` | Windows batch wrapper with CUDA PATH setup |
+| `scripts/run_transcribe.bat` | Windows batch wrapper with CUDA PATH setup |
 
 ## Documentation
 

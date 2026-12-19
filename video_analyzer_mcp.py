@@ -200,16 +200,20 @@ def extract_audio(video_path: str, tmpdir: str) -> Optional[str]:
 
 
 def transcribe_audio(wav_path: str, language: Optional[str] = None,
-                     translate: bool = False) -> str:
+                     translate: bool = False,
+                     return_segments: bool = False) -> str:
     """Transcribe WAV audio with faster-whisper (multilingual).
 
     Args:
         wav_path: Path to the WAV file.
         language: Language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
         translate: If True, translate to English instead of transcribing.
+        return_segments: If True, return (text, segments) tuple where segments
+            are Whisper segment objects with start/end timestamps for SRT generation.
 
     Returns:
         Transcript string, prefixed with detected language (e.g., '[es] ...').
+        Or (transcript, segments) tuple if return_segments=True.
     """
     from faster_whisper import WhisperModel
     import numpy as np
@@ -241,7 +245,87 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
                                       language=language, task=task)
     detected = info.language or "unknown"
     prefix = f"[{detected}]" + (" (translated)" if translate else "")
-    return f"{prefix} " + " ".join(seg.text for seg in segments)
+    text = f"{prefix} " + " ".join(seg.text for seg in segments)
+
+    if return_segments:
+        return text, segments
+    return text
+
+
+def format_timestamp(seconds: float) -> str:
+    """Format seconds as SRT timestamp (HH:MM:SS,mmm)."""
+    td = __import__('datetime').timedelta(seconds=seconds)
+    total_ms = int(td.total_seconds() * 1000)
+    hours = total_ms // 3_600_000
+    minutes = (total_ms % 3_600_000) // 60_000
+    secs = (total_ms % 60_000) // 1000
+    millis = total_ms % 1000
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def segments_to_srt(segments) -> str:
+    """Convert Whisper segments to SRT subtitle format."""
+    lines = []
+    for i, seg in enumerate(segments, 1):
+        start = format_timestamp(seg.start)
+        end = format_timestamp(seg.end)
+        text = seg.text.strip()
+        lines.append(f"{i}\n{start} --> {end}\n{text}\n")
+    return "\n".join(lines)
+
+
+def generate_subtitles(video_path: str, subtitles_path: str,
+                       language: Optional[str] = None,
+                       translate: bool = False) -> str:
+    """Generate soft subtitles (.srt) for a video clip.
+
+    Args:
+        video_path: Path to the source MP4 file.
+        subtitles_path: Path where the .srt file will be written.
+        language: Audio language code or None for auto-detect.
+        translate: If True, translate to English instead of transcribing.
+
+    Returns:
+        Path to the generated .srt file, or error message.
+    """
+    import tempfile
+    import wave
+    import numpy as np
+    import os
+
+    # Extract audio to temp WAV
+    with tempfile.TemporaryDirectory() as tmpdir:
+        wav_path = os.path.join(tmpdir, "audio.wav")
+        result = _run_ffmpeg([
+            "-i", video_path,
+            "-vn", "-acodec", "pcm_s16le",
+            "-ar", "16000", "-ac", "1", wav_path,
+        ])
+        if result.returncode != 0 or not os.path.exists(wav_path):
+            return f"Error: Could not extract audio from {video_path}"
+
+        text, segments = transcribe_audio(wav_path, language=language,
+                                          translate=translate,
+                                          return_segments=True)
+
+    # Write SRT file
+    srt_content = segments_to_srt(segments)
+    with open(subtitles_path, "w", encoding="utf-8") as f:
+        f.write(srt_content)
+
+    return subtitles_path
+
+
+def mux_subtitles_command(video_path: str, subtitles_path: str,
+                          output_path: str) -> str:
+    """Generate ffmpeg command to mux soft subtitles into an MP4.
+
+    Returns the ffmpeg command string (ready to run).
+    """
+    return (
+        f'ffmpeg -hide_banner -loglevel error -i "{video_path}" '
+        f'-i "{subtitles_path}" -c copy -c:s mov_text -y "{output_path}"'
+    )
 
 
 def image_to_base64(path: str) -> str:
@@ -347,6 +431,7 @@ async def analyze_video(
     mode: str = "frames",
     language: Optional[str] = None,
     translate: bool = False,
+    subtitles: bool = False,
 ) -> str:
     """Analyze a single local MP4 video file.
 
@@ -357,6 +442,9 @@ async def analyze_video(
         mode: "frames" (default) or "native_video" (placeholder).
         language: Audio language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
         translate: If True, translate audio to English instead of transcribing.
+        subtitles: If True and include_audio is True, generate soft subtitles (.srt)
+            alongside the clip. Default subtitles are soft (separate .srt track).
+            Use mux_subtitles_command() to merge into the MP4.
     """
     if mode == "native_video":
         return (
@@ -376,15 +464,35 @@ async def analyze_video(
             return f"Error: ffmpeg frame extraction failed: {e}"
         frames_b64 = [image_to_base64(f) for f in frames]
 
-        # Optional audio
+        # Optional audio + subtitles
         transcript = None
+        srt_path = None
         if include_audio:
             wav_path = extract_audio(video_path, tmpdir)
             if wav_path:
                 transcript = transcribe_audio(wav_path, language=language,
                                               translate=translate)
+                if subtitles:
+                    srt_name = Path(video_path).stem + ".srt"
+                    srt_path = os.path.join(tmpdir, srt_name)
+                    srt_result = generate_subtitles(video_path, srt_path,
+                                                    language=language,
+                                                    translate=translate)
+                    if srt_result.startswith("Error:"):
+                        srt_path = None
+                    else:
+                        import shutil
+                        final_srt = str(Path(video_path).with_suffix(".srt"))
+                        shutil.copy2(srt_path, final_srt)
+                        srt_path = final_srt
 
         result = analyze_with_ollama(frames_b64, question, transcript)
+
+    if srt_path:
+        mux_cmd = mux_subtitles_command(video_path, srt_path,
+                                        str(Path(video_path).with_suffix(".subtitled.mp4")))
+        result += f"\n\nSoft subtitles saved: {srt_path}\n"
+        result += f"To mux into MP4: {mux_cmd}"
 
     return result
 
@@ -393,11 +501,12 @@ async def analyze_video(
 async def check_clips_by_date(
     date: str,
     question: str,
-    folder: str = "D:\\Reolink",
+    folder: str = "D:\\\\Reolink",
     include_audio: bool = False,
     mode: str = "frames",
     language: Optional[str] = None,
     translate: bool = False,
+    subtitles: bool = False,
 ) -> str:
     """Analyze all clips from a specific date folder.
 
@@ -409,6 +518,8 @@ async def check_clips_by_date(
         mode: "frames" (default) or "native_video".
         language: Audio language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
         translate: If True, translate audio to English instead of transcribing.
+        subtitles: If True and include_audio is True, generate soft subtitles (.srt)
+            alongside each clip.
     """
     try:
         folder = validate_path(folder)
@@ -420,24 +531,49 @@ async def check_clips_by_date(
         return f"No clips found in {folder} for date {date}"
 
     results = []
+    srt_files = []
     for clip in clips:
         with tempfile.TemporaryDirectory() as tmpdir:
             frames = extract_frames(clip["path"], tmpdir)
             frames_b64 = [image_to_base64(f) for f in frames]
 
             transcript = None
+            srt_path = None
             if include_audio:
                 wav_path = extract_audio(clip["path"], tmpdir)
                 if wav_path:
                     transcript = transcribe_audio(wav_path, language=language,
                                                   translate=translate)
+                    if subtitles:
+                        srt_name = Path(clip["path"]).stem + ".srt"
+                        srt_path = os.path.join(tmpdir, srt_name)
+                        srt_result = generate_subtitles(clip["path"], srt_path,
+                                                        language=language,
+                                                        translate=translate)
+                        if not srt_result.startswith("Error:"):
+                            import shutil
+                            final_srt = str(Path(clip["path"]).with_suffix(".srt"))
+                            shutil.copy2(srt_path, final_srt)
+                            srt_path = final_srt
+                            srt_files.append(srt_path)
 
             answer = analyze_with_ollama(frames_b64, question, transcript)
             results.append(
                 f"\n--- {clip['name']} ({clip['size']} bytes) ---\n{answer}"
             )
 
-    return "\n".join(results)
+    output = "\n".join(results)
+
+    if srt_files:
+        output += "\n\nSoft subtitles generated:\n"
+        for srt in srt_files:
+            mux_cmd = mux_subtitles_command(
+                srt.replace(".srt", ".mp4"), srt,
+                srt.replace(".srt", ".subtitled.mp4")
+            )
+            output += f"  {srt}\n  Mux: {mux_cmd}\n"
+
+    return output
 
 
 

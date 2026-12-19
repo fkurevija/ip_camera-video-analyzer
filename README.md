@@ -195,7 +195,29 @@ result = await analyze_video("D:\\Reolink\\clip.mp4", "What was said?",
 ### Batch transcription ETA
 
 Transcribing 265 clips (~2 min each) with `base` on CPU takes approximately **2 hours**.
+With `large-v3` on CUDA (requires CUDA toolkit install), approximately **45–130 minutes**.
 Results are written to a single text file — one entry per video — not embedded in the video files.
+
+### Subtitles (soft, default)
+
+Both `analyze_video` and `check_clips_by_date` accept a `subtitles` parameter. When `true`
+and `include_audio` is true, Whisper generates soft subtitles (`.srt` file) alongside the
+clip. Soft subtitles are a separate track — toggleable in most players — and do not
+re-encode the video.
+
+```python
+# Generate soft subtitles (.srt) alongside analysis
+result = await analyze_video("D:\\Backups\\clip.mp4", "What was said?",
+    include_audio=True, subtitles=True)
+
+# The result includes an ffmpeg command to mux the .srt into the MP4:
+# ffmpeg -i input.mp4 -i input.srt -c copy -c:s mov_text -y output.subtitled.mp4
+```
+
+To hard-burn subtitles (permanently into frames, requires re-encode), use ffmpeg directly:
+```bash
+ffmpeg -i input.mp4 -vf "subtitles=input.srt" -y output_burned.mp4
+```
 
 
 ## Security

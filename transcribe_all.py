@@ -9,7 +9,6 @@ Without --resume-from, starts fresh. With it, skips clips already in the checkpo
 """
 
 import argparse
-import asyncio
 import json
 import os
 import sys

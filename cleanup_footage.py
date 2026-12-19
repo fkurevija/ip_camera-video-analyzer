@@ -9,7 +9,6 @@ import os
 import sys
 import logging
 from datetime import datetime, timedelta
-from pathlib import Path
 
 # --- Configuration ---
 # Directories to clean (add/remove camera directories as needed)

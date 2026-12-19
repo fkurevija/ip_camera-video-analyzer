@@ -179,7 +179,7 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
     with wave.open(wav_path, "rb") as wf:
         n_channels = wf.getnchannels()
         sample_width = wf.getsampwidth()
-        framerate = wf.getframerate()
+        wf.getframerate()
         n_frames = wf.getnframes()
         raw = wf.readframes(n_frames)
 

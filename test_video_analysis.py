@@ -1,4 +1,9 @@
-import base64, json, urllib.request, subprocess, tempfile, os
+import base64
+import json
+import urllib.request
+import subprocess
+import tempfile
+import os
 
 tmpdir = tempfile.mkdtemp()
 ffmpeg = r"C:\Program Files\Jellyfin\Server\ffmpeg.exe"

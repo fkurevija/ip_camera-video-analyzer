@@ -44,6 +44,7 @@ OLLAMA_NUM_CTX = 8192  # Ollama context window for multi-frame prompts
 FOOTAGE_ALLOWED_ROOTS = [
     r"D:\Reolink",
     r"D:\TP-Link",
+    r"D:\Backups",
 ]
 
 mcp = FastMCP("ip-camera-video-analyzer")
@@ -54,7 +55,7 @@ mcp = FastMCP("ip-camera-video-analyzer")
 
 
 def ensure_ffmpeg() -> str:
-    """Locate ffmpeg, installing via winget if missing.
+    """Locate ffmpeg, installing via winget or portable download if missing.
 
     Returns the path to the ffmpeg executable.
     Raises RuntimeError if ffmpeg cannot be found or installed.
@@ -64,7 +65,7 @@ def ensure_ffmpeg() -> str:
     if ffmpeg:
         return ffmpeg
 
-    # 2. Try to install via winget (fallback only — never use Jellyfin's ffmpeg)
+    # 2. Try to install via winget
     print("ffmpeg not found on PATH. Attempting to install via winget...", file=sys.stderr)
     result = subprocess.run(
         ["winget", "install", "ffmpeg", "--accept-package-agreements", "--accept-source-agreements"],
@@ -72,21 +73,36 @@ def ensure_ffmpeg() -> str:
         text=True,
         timeout=300,
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            "ffmpeg not found and winget install failed. "
-            "Install ffmpeg manually (e.g., 'winget install ffmpeg') "
-            "and ensure it is on PATH."
-        )
+    if result.returncode == 0:
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            return ffmpeg
 
-    # 3. Re-check PATH after install
-    ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg:
-        return ffmpeg
+    # 3. Download portable ffmpeg from gyan.dev (no install needed)
+    print("winget install failed or ffmpeg not on PATH. Downloading portable ffmpeg...", file=sys.stderr)
+    try:
+        import tempfile
+        import urllib.request
+        import zipfile
+
+        url = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+        tmpdir = Path(tempfile.mkdtemp(prefix="ffmpeg_portable_"))
+        zip_path = tmpdir / "ffmpeg.zip"
+        urllib.request.urlretrieve(url, zip_path)
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(tmpdir)
+        # Find ffmpeg.exe in extracted folder
+        for exe in tmpdir.rglob("*/bin/ffmpeg.exe"):
+            return str(exe)
+        for exe in tmpdir.rglob("ffmpeg.exe"):
+            return str(exe)
+    except Exception as e:
+        print(f"Portable ffmpeg download failed: {e}", file=sys.stderr)
 
     raise RuntimeError(
-        "ffmpeg installed via winget but not found on PATH. "
-        "Restart your terminal or add ffmpeg to PATH manually."
+        "ffmpeg not found on PATH, winget install failed, "
+        "and portable download failed. Install ffmpeg manually "
+        "(e.g., 'winget install ffmpeg') and ensure it is on PATH."
     )
 
 
@@ -183,13 +199,23 @@ def extract_audio(video_path: str, tmpdir: str) -> Optional[str]:
     return wav_path if os.path.exists(wav_path) else None
 
 
-def transcribe_audio(wav_path: str) -> str:
-    """Transcribe WAV audio with faster-whisper."""
+def transcribe_audio(wav_path: str, language: Optional[str] = None,
+                     translate: bool = False) -> str:
+    """Transcribe WAV audio with faster-whisper (multilingual).
+
+    Args:
+        wav_path: Path to the WAV file.
+        language: Language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
+        translate: If True, translate to English instead of transcribing.
+
+    Returns:
+        Transcript string, prefixed with detected language (e.g., '[es] ...').
+    """
     from faster_whisper import WhisperModel
     import numpy as np
     import wave
 
-    model = WhisperModel("base.en", device="cpu", compute_type="int8")
+    model = WhisperModel("base", device="cpu", compute_type="int8")
 
     # Read WAV using stdlib wave to avoid av/metadata_errors incompatibility
     with wave.open(wav_path, "rb") as wf:
@@ -210,8 +236,12 @@ def transcribe_audio(wav_path: str) -> str:
     if n_channels > 1:
         audio = audio.reshape(-1, n_channels).mean(axis=1)
 
-    segments, _ = model.transcribe(audio, beam_size=5)
-    return " ".join(seg.text for seg in segments)
+    task = "translate" if translate else "transcribe"
+    segments, info = model.transcribe(audio, beam_size=5,
+                                      language=language, task=task)
+    detected = info.language or "unknown"
+    prefix = f"[{detected}]" + (" (translated)" if translate else "")
+    return f"{prefix} " + " ".join(seg.text for seg in segments)
 
 
 def image_to_base64(path: str) -> str:
@@ -315,6 +345,8 @@ async def analyze_video(
     question: str,
     include_audio: bool = False,
     mode: str = "frames",
+    language: Optional[str] = None,
+    translate: bool = False,
 ) -> str:
     """Analyze a single local MP4 video file.
 
@@ -323,6 +355,8 @@ async def analyze_video(
         question: Question to answer about the video.
         include_audio: Whether to extract and transcribe audio.
         mode: "frames" (default) or "native_video" (placeholder).
+        language: Audio language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
+        translate: If True, translate audio to English instead of transcribing.
     """
     if mode == "native_video":
         return (
@@ -347,7 +381,8 @@ async def analyze_video(
         if include_audio:
             wav_path = extract_audio(video_path, tmpdir)
             if wav_path:
-                transcript = transcribe_audio(wav_path)
+                transcript = transcribe_audio(wav_path, language=language,
+                                              translate=translate)
 
         result = analyze_with_ollama(frames_b64, question, transcript)
 
@@ -361,6 +396,8 @@ async def check_clips_by_date(
     folder: str = "D:\\Reolink",
     include_audio: bool = False,
     mode: str = "frames",
+    language: Optional[str] = None,
+    translate: bool = False,
 ) -> str:
     """Analyze all clips from a specific date folder.
 
@@ -370,6 +407,8 @@ async def check_clips_by_date(
         folder: Directory containing MP4 clips.
         include_audio: Whether to extract and transcribe audio.
         mode: "frames" (default) or "native_video".
+        language: Audio language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
+        translate: If True, translate audio to English instead of transcribing.
     """
     try:
         folder = validate_path(folder)
@@ -390,7 +429,8 @@ async def check_clips_by_date(
             if include_audio:
                 wav_path = extract_audio(clip["path"], tmpdir)
                 if wav_path:
-                    transcript = transcribe_audio(wav_path)
+                    transcript = transcribe_audio(wav_path, language=language,
+                                                  translate=translate)
 
             answer = analyze_with_ollama(frames_b64, question, transcript)
             results.append(

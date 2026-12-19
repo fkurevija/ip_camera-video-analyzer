@@ -266,6 +266,32 @@ Transcribing 265 clips (~2 min each) with `base` on CPU takes approximately **2 
 With `large-v3` on CUDA (requires CUDA toolkit install), approximately **45–130 minutes**.
 Results are written to a single text file — one entry per video — not embedded in the video files.
 
+### CLI usage (direct, no Hermes MCP)
+
+The MCP server also supports a command-line interface for direct execution:
+
+```cmd
+# Analyze a single clip
+python3 video_analyzer_mcp.py analyze --video "D:\Reolink\clip.mp4" --question "What happened?" --audio
+
+# Check all clips from a date
+python3 video_analyzer_mcp.py check --date 2026-12-18 --question "Who was at the door?" --folder "D:\Reolink" --audio --language en
+
+# OCR analysis
+python3 video_analyzer_mcp.py ocr --video "D:\Reolink\clip.mp4" --question "license plate"
+```
+
+### Batch transcription with resume
+
+`transcribe_all.py` supports checkpoint/resume and optional subtitles:
+
+```cmd
+python3 transcribe_all.py --dir "D:\Backups\My Folder" --output "transcriptions.txt"
+python3 transcribe_all.py --dir "..." --subtitles --resume-from checkpoints.json
+```
+
+Use `--model` and `--device` to override the Whisper model/device per run. The checkpoint file (`transcription_checkpoint.json`) tracks completed clips so a crash won't lose progress.
+
 ### Subtitles (soft, default)
 
 Both `analyze_video` and `check_clips_by_date` accept a `subtitles` parameter. When `true`

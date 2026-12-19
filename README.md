@@ -33,10 +33,10 @@ MCP Server (Windows, Hermes)
 
 | Document | Content |
 |----------|---------|
-| `SETUP-CUDA.md` | CUDA toolkit installation, PATH config, GPU verification, model switching |
-| `AUDIO-TRANSCRIPTION.md` | Whisper model options (base/large-v3, CPU/CUDA), language/translate, batch ETA |
-| `SUBTITLES.md` | Soft vs hard subtitles, mux commands, SRT generation, batch subtitles |
-| `CLI.md` | Direct CLI commands (`analyze`, `check`, `ocr`) and `transcribe_all.py` options |
+| `docs/SETUP-CUDA.md` | CUDA toolkit installation, PATH config, GPU verification, model switching |
+| `docs/AUDIO-TRANSCRIPTION.md` | Whisper model options (base/large-v3, CPU/CUDA), language/translate, batch ETA |
+| `docs/SUBTITLES.md` | Soft vs hard subtitles, mux commands, SRT generation, batch subtitles |
+| `docs/CLI.md` | Direct CLI commands (`analyze`, `check`, `ocr`) and `transcribe_all.py` options |
 
 ## Prerequisites (Windows)
 
@@ -46,7 +46,7 @@ MCP Server (Windows, Hermes)
 - Vision model pulled: `ollama pull llava:7b` (~4 GB, fits on 8 GB RTX 3060 Ti)
 - Python packages: `mcp`, `fastmcp`, `faster-whisper`, `httpx`, `numpy`, `easyocr` (see `requirements.txt`)
 - Home Assistant (external server, optional) — required if you want camera detection automations to record clips into the footage directory that the MCP server reads from. See `ha_automation_template.yaml` for the automation template.
-- CUDA Toolkit 12.x (optional) — required for GPU acceleration with `large-v3` model. Requires `cublas64_12.dll` on PATH. See `SETUP-CUDA.md`.
+- CUDA Toolkit 12.x (optional) — required for GPU acceleration with `large-v3` model. Requires `cublas64_12.dll` on PATH. See `docs/SETUP-CUDA.md`.
 
 ## Install Python Packages
 

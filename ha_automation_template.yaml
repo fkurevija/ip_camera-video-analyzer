@@ -41,19 +41,38 @@
   mode: single
 
 # Example: TP-Link Office Camera (person detection via switch)
+# NOTE: TP-Link Tapo integration's camera.live_view entity does NOT support
+# camera.record (video-to-file). Use camera.snapshot instead for still images.
+# For video, record from the camera's RTSP stream with ffmpeg (see below).
 - id: record_tp_link_office_clip_on_person_detection
   alias: record_tp_link_office_clip_on_person_detection
-  description: Record a 30-second clip on person detection, saved to Windows share
+  description: Take a snapshot on person detection, saved to Windows share
   trigger:
     - platform: state
       entity_id: switch.your_camera_person_detection
       to: 'on'
   condition: []
   action:
-    - service: camera.record
+    - service: camera.snapshot
       target:
         entity_id: camera.your_camera_live_view
       data:
-        duration: 30
-        filename: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
+        filename: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.jpg
   mode: single
+
+# Alternative: FFmpeg RTSP recording for TP-Link (video instead of snapshot)
+# Requires the camera's RTSP URL (e.g., rtsp://admin:password@camera-ip:554/stream1)
+# - id: record_tp_link_office_ffmpeg_on_person_detection
+#   alias: record_tp_link_office_ffmpeg_on_person_detection
+#   description: Record 30-second video from RTSP stream on person detection
+#   trigger:
+#     - platform: state
+#       entity_id: switch.your_camera_person_detection
+#       to: 'on'
+#   condition: []
+#   action:
+#     - service: shell_command.record_tp_link_ffmpeg
+#       data:
+#         duration: 30
+#         output: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
+#   mode: single

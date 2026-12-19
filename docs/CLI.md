@@ -1,16 +1,16 @@
 # CLI usage (direct, no Hermes MCP)
 
-The MCP server also supports a command-line interface for direct execution:
+The CLI entry point (`video_analyzer_cli.py`) exposes the same tools as direct commands; `video_analyzer_mcp.py` also works as a launcher:
 
 ```cmd
 # Analyze a single clip
-python3 video_analyzer_mcp.py analyze --video "D:\Reolink\clip.mp4" --question "What happened?" --audio
+python3 video_analyzer_cli.py analyze --video "D:\Reolink\clip.mp4" --question "What happened?" --audio
 
 # Check all clips from a date
-python3 video_analyzer_mcp.py check --date 2026-12-18 --question "Who was at the door?" --folder "D:\Reolink" --audio --language en
+python3 video_analyzer_cli.py check --date 2026-12-18 --question "Who was at the door?" --folder "D:\Reolink" --audio --language en
 
 # OCR analysis
-python3 video_analyzer_mcp.py ocr --video "D:\Reolink\clip.mp4" --question "license plate"
+python3 video_analyzer_cli.py ocr --video "D:\Reolink\clip.mp4" --question "license plate"
 ```
 
 ## Batch transcription with resume

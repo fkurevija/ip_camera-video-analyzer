@@ -219,7 +219,7 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
     import numpy as np
     import wave
 
-    model = WhisperModel("large-v3", device="cuda", compute_type="float16")
+    model = WhisperModel("base", device="cpu", compute_type="int8")
 
     # Read WAV using stdlib wave to avoid av/metadata_errors incompatibility
     with wave.open(wav_path, "rb") as wf:

@@ -179,9 +179,7 @@ detection but `camera.record` silently produces no file.
 
 **Two options for TP-Link:**
 
-**A) Snapshot (currently active)** — `camera.snapshot` saves a `.jpg` still image
-to `/mnt/tp-link/` on each person detection. This is what's configured live
-on your Home Assistant server.
+**A) Snapshot** — `camera.snapshot` saves a `.jpg` still image to `/mnt/tp-link/` on each person detection.
 
 **B) FFmpeg RTSP video recording** — Record a 30-second `.mp4` from the camera's
 RTSP stream instead:
@@ -332,4 +330,6 @@ OCR question filtering, no-text-detected, and cleanup directory aggregation.
 
 ## Zero-Idle GPU
 
-After each tool call, Ollama unloads the vision model from VRAM immediately. `ollama ps` returns empty when idle.
+Ollama vision model uses `keep_alive: 0` by default, so the model unloads from VRAM immediately after each tool call. `ollama ps` returns empty when idle.
+
+If you want the model to persist in GPU memory between calls (avoiding cold-start load time), set `keep_alive` to a positive value (e.g., `keep_alive: 1` keeps it for 1 minute; `-1` keeps it indefinitely). In `video_analyzer_mcp.py`, this is the `"keep_alive": 0` field in the `/api/chat` payload — change it to keep the model resident.

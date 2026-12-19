@@ -204,6 +204,12 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
                      return_segments: bool = False) -> str:
     """Transcribe WAV audio with faster-whisper (multilingual).
 
+    Model/device are configurable via env vars (defaults preserve the
+    original CUDA + large-v3 behaviour):
+        WHISPER_MODEL         default 'large-v3'
+        WHISPER_DEVICE        default 'cuda'
+        WHISPER_COMPUTE_TYPE  default 'float16'
+
     Args:
         wav_path: Path to the WAV file.
         language: Language code (e.g., 'en', 'es', 'fr') or None for auto-detect.
@@ -219,7 +225,11 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
     import numpy as np
     import wave
 
-    model = WhisperModel("large-v3", device="cuda", compute_type="float16")
+    model = WhisperModel(
+        os.environ.get("WHISPER_MODEL", "large-v3"),
+        device=os.environ.get("WHISPER_DEVICE", "cuda"),
+        compute_type=os.environ.get("WHISPER_COMPUTE_TYPE", "float16"),
+    )
 
     # Read WAV using stdlib wave to avoid av/metadata_errors incompatibility
     with wave.open(wav_path, "rb") as wf:
@@ -243,6 +253,9 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
     task = "translate" if translate else "transcribe"
     segments, info = model.transcribe(audio, beam_size=5,
                                       language=language, task=task)
+    # faster-whisper returns a lazy generator; materialize it once so the
+    # text join below does not exhaust it before segments are returned.
+    segments = list(segments)
     detected = info.language or "unknown"
     prefix = f"[{detected}]" + (" (translated)" if translate else "")
     text = f"{prefix} " + " ".join(seg.text for seg in segments)
@@ -276,7 +289,8 @@ def segments_to_srt(segments) -> str:
 
 def generate_subtitles(video_path: str, subtitles_path: str,
                        language: Optional[str] = None,
-                       translate: bool = False) -> str:
+                       translate: bool = False,
+                       wav_path: Optional[str] = None) -> str:
     """Generate soft subtitles (.srt) for a video clip.
 
     Args:
@@ -284,6 +298,8 @@ def generate_subtitles(video_path: str, subtitles_path: str,
         subtitles_path: Path where the .srt file will be written.
         language: Audio language code or None for auto-detect.
         translate: If True, translate to English instead of transcribing.
+        wav_path: Optional pre-extracted WAV audio path. If provided,
+            audio extraction is skipped and this file is used instead.
 
     Returns:
         Path to the generated .srt file, or error message.
@@ -293,20 +309,27 @@ def generate_subtitles(video_path: str, subtitles_path: str,
     import numpy as np
     import os
 
-    # Extract audio to temp WAV
-    with tempfile.TemporaryDirectory() as tmpdir:
-        wav_path = os.path.join(tmpdir, "audio.wav")
-        result = _run_ffmpeg([
-            "-i", video_path,
-            "-vn", "-acodec", "pcm_s16le",
-            "-ar", "16000", "-ac", "1", wav_path,
-        ])
-        if result.returncode != 0 or not os.path.exists(wav_path):
-            return f"Error: Could not extract audio from {video_path}"
-
+    # Use pre-extracted WAV if provided, otherwise extract from video.
+    # Transcription must run while the temp dir (which holds the WAV) exists.
+    if wav_path is not None:
+        if not os.path.exists(wav_path):
+            return f"Error: WAV file not found: {wav_path}"
         text, segments = transcribe_audio(wav_path, language=language,
                                           translate=translate,
                                           return_segments=True)
+    else:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_wav = os.path.join(tmpdir, "audio.wav")
+            result = _run_ffmpeg([
+                "-i", video_path,
+                "-vn", "-acodec", "pcm_s16le",
+                "-ar", "16000", "-ac", "1", tmp_wav,
+            ])
+            if result.returncode != 0 or not os.path.exists(tmp_wav):
+                return f"Error: Could not extract audio from {video_path}"
+            text, segments = transcribe_audio(tmp_wav, language=language,
+                                              translate=translate,
+                                              return_segments=True)
 
     # Write SRT file
     srt_content = segments_to_srt(segments)
@@ -499,7 +522,8 @@ async def analyze_video(
                     srt_path = os.path.join(tmpdir, srt_name)
                     srt_result = generate_subtitles(video_path, srt_path,
                                                     language=language,
-                                                    translate=translate)
+                                                    translate=translate,
+                                                    wav_path=wav_path)
                     if srt_result.startswith("Error:"):
                         srt_path = None
                     else:
@@ -571,7 +595,8 @@ async def check_clips_by_date(
                         srt_path = os.path.join(tmpdir, srt_name)
                         srt_result = generate_subtitles(clip["path"], srt_path,
                                                         language=language,
-                                                        translate=translate)
+                                                        translate=translate,
+                                                        wav_path=wav_path)
                         if not srt_result.startswith("Error:"):
                             import shutil
                             final_srt = str(Path(clip["path"]).with_suffix(".srt"))

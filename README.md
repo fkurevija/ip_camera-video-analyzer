@@ -48,6 +48,69 @@ ollama serve
 ollama pull llava:7b
 ```
 
+## CUDA / GPU Setup (optional, for faster Whisper transcription)
+
+GPU acceleration is **optional** — `base` on CPU works without it (~2 hours for 265 clips). With CUDA + `large-v3`, the same batch takes ~45–130 minutes.
+
+### 1. Install CUDA Toolkit
+
+Download and install from NVIDIA:
+
+```powershell
+winget install Nvidia.CUDA --accept-package-agreements --accept-source-agreements
+```
+
+This installs the CUDA Toolkit to `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\`.
+
+### 2. Add CUDA runtime DLLs to PATH
+
+The `cublas64_12.dll` runtime library may not be on your system PATH after installation. On this machine it's found at:
+
+```
+C:\Program Files\Corsair\Nvidia Maxine Redist\cublas64_12.dll
+C:\Program Files\Corsair\Nvidia Maxine Redist\cublasLt64_12.dll
+```
+
+Add the directory containing `cublas64_12.dll` to your PATH:
+
+```powershell
+[Environment]::SetEnvironmentVariable("PATH", $env:PATH + ";C:\Program Files\Corsair\Nvidia Maxine Redist", [EnvironmentVariableTarget]::Machine)
+```
+
+Or temporarily for the current session:
+
+```powershell
+$env:PATH = "C:\Program Files\Corsair\Nvidia Maxine Redist;" + $env:PATH
+```
+
+### 3. Verify CUDA is accessible
+
+```powershell
+python3 -c "import ctranslate2; print('CUDA devices:', ctranslate2.get_cuda_device_count())"
+```
+
+Should print `CUDA devices: 1`.
+
+### 4. Switch Whisper to large-v3 on CUDA
+
+Edit `WhisperModel(...)` in `video_analyzer_mcp.py`:
+
+```python
+model = WhisperModel("large-v3", device="cuda", compute_type="float16")
+```
+
+Then restart any running transcription jobs.
+
+### 5. Fall back to CPU
+
+If CUDA isn't available, `base` on CPU is the default:
+
+```python
+model = WhisperModel("base", device="cpu", compute_type="int8")
+```
+
+---
+
 ## Register with Hermes
 
 ```cmd

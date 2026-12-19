@@ -9,13 +9,25 @@ tmpdir = tempfile.mkdtemp()
 ffmpeg = r"C:\Program Files\Jellyfin\Server\ffmpeg.exe"
 video = r"D:\Reolink\2026\12\17\Garage Camera_00_20261217192801.mp4"
 
-result = subprocess.run([
-    ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
-    "-i", video,
-    "-vf", "fps=0.5,scale=720:-2",
-    "-frames:v", "5",
-    os.path.join(tmpdir, "frame_%03d.jpg")
-], capture_output=True, text=True, timeout=120)
+result = subprocess.run(
+    [
+        ffmpeg,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        video,
+        "-vf",
+        "fps=0.5,scale=720:-2",
+        "-frames:v",
+        "5",
+        os.path.join(tmpdir, "frame_%03d.jpg"),
+    ],
+    capture_output=True,
+    text=True,
+    timeout=120,
+)
 
 frames = sorted(os.path.join(tmpdir, f) for f in os.listdir(tmpdir) if f.startswith("frame_"))
 print(f"Extracted {len(frames)} frames")
@@ -27,19 +39,19 @@ for f in frames:
 
 payload = {
     "model": "llava:7b",
-    "messages": [{
-        "role": "user",
-        "content": "What is visible in these video frames? Describe any objects, vehicles, people, or activity.",
-        "images": b64_frames
-    }],
+    "messages": [
+        {
+            "role": "user",
+            "content": "What is visible in these video frames? Describe any objects, vehicles, people, or activity.",
+            "images": b64_frames,
+        }
+    ],
     "stream": False,
-    "keep_alive": 0
+    "keep_alive": 0,
 }
 
 req = urllib.request.Request(
-    "http://localhost:11434/api/chat",
-    data=json.dumps(payload).encode(),
-    headers={"Content-Type": "application/json"}
+    "http://localhost:11434/api/chat", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
 )
 try:
     resp = urllib.request.urlopen(req, timeout=180)

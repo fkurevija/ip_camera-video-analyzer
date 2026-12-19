@@ -26,6 +26,7 @@ def _run(coro):
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def tmp_frames(tmp_path):
     """Create a few dummy frame files in a temp dir."""
@@ -40,6 +41,7 @@ def tmp_frames(tmp_path):
 # ---------------------------------------------------------------------------
 # validate_path tests
 # ---------------------------------------------------------------------------
+
 
 def test_validate_path_allowed_file():
     with tempfile.TemporaryDirectory() as td:
@@ -75,34 +77,41 @@ def test_validate_path_nonexistent_file():
 # analyze_video tests
 # ---------------------------------------------------------------------------
 
+
 def test_analyze_video_file_not_found():
-    result = _run(vam.analyze_video(
-        video_path=r"D:\Reolink\nonexistent.mp4",
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=r"D:\Reolink\nonexistent.mp4",
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error: Not a file" in result
 
 
 def test_analyze_video_path_outside_root():
-    result = _run(vam.analyze_video(
-        video_path=r"C:\Windows\system32\evil.mp4",
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=r"C:\Windows\system32\evil.mp4",
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
 
 def test_analyze_video_native_video_placeholder():
-    result = _run(vam.analyze_video(
-        video_path=r"D:\Reolink\test.mp4",
-        question="test",
-        include_audio=False,
-        mode="native_video",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=r"D:\Reolink\test.mp4",
+            question="test",
+            include_audio=False,
+            mode="native_video",
+        )
+    )
     assert "not yet implemented" in result
 
 
@@ -115,16 +124,16 @@ def test_analyze_video_happy_path(tmp_frames, monkeypatch):
 
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "image_to_base64", lambda p: "fakeb64")
-    monkeypatch.setattr(
-        vam, "analyze_with_ollama", lambda frames, q, t: "Ollama answer"
-    )
+    monkeypatch.setattr(vam, "analyze_with_ollama", lambda frames, q, t: "Ollama answer")
 
-    result = _run(vam.analyze_video(
-        video_path=str(video),
-        question="What is visible?",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=str(video),
+            question="What is visible?",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert result == "Ollama answer"
 
 
@@ -139,12 +148,14 @@ def test_analyze_video_ffmpeg_failure(tmp_frames, monkeypatch):
 
     monkeypatch.setattr(vam, "extract_frames", boom)
 
-    result = _run(vam.analyze_video(
-        video_path=str(video),
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=str(video),
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error: ffmpeg frame extraction failed" in result
 
 
@@ -152,19 +163,16 @@ def test_analyze_video_ffmpeg_failure(tmp_frames, monkeypatch):
 # check_clips_by_date tests
 # ---------------------------------------------------------------------------
 
+
 def test_check_clips_by_date_no_clips(monkeypatch):
     monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [r"D:\Reolink"])
     monkeypatch.setattr(vam, "find_clip_files", lambda folder, date: [])
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=r"D:\Reolink"
-    ))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=r"D:\Reolink"))
     assert "No clips found" in result
 
 
 def test_check_clips_by_date_path_validation():
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=r"C:\Windows"
-    ))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=r"C:\Windows"))
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
@@ -181,13 +189,9 @@ def test_check_clips_by_date_per_clip(tmp_frames, monkeypatch):
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "image_to_base64", lambda p: "b64")
     monkeypatch.setattr(vam, "extract_audio", lambda vp, td: None)
-    monkeypatch.setattr(
-        vam, "analyze_with_ollama", lambda frames, q, t: f"answer for {len(frames)} frames"
-    )
+    monkeypatch.setattr(vam, "analyze_with_ollama", lambda frames, q, t: f"answer for {len(frames)} frames")
 
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=allowed
-    ))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=allowed))
     assert "clip1.mp4" in result
     assert "clip2.mp4" in result
     assert "answer for" in result
@@ -197,21 +201,26 @@ def test_check_clips_by_date_per_clip(tmp_frames, monkeypatch):
 # analyze_video_ocr tests
 # ---------------------------------------------------------------------------
 
+
 def test_analyze_video_ocr_file_not_found():
-    result = _run(vam.analyze_video_ocr(
-        video_path=r"D:\Reolink\nonexistent.mp4",
-        question="license plate",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=r"D:\Reolink\nonexistent.mp4",
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "Error: Not a file" in result
 
 
 def test_analyze_video_ocr_path_outside_root():
-    result = _run(vam.analyze_video_ocr(
-        video_path=r"C:\Windows\evil.mp4",
-        question="license plate",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=r"C:\Windows\evil.mp4",
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
@@ -225,11 +234,13 @@ def test_analyze_video_ocr_no_text_detected(tmp_frames, monkeypatch):
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "ocr_image", lambda p: [])
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="license plate",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "No text detected" in result
 
 
@@ -249,11 +260,13 @@ def test_analyze_video_ocr_question_filter(tmp_frames, monkeypatch):
         ],
     )
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="ABC",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="ABC",
+            mode="frames",
+        )
+    )
     assert "ABC-1234" in result
     assert "Reolink" not in result  # filtered out by question
 
@@ -273,17 +286,20 @@ def test_analyze_video_ocr_no_question_returns_all(tmp_frames, monkeypatch):
         ],
     )
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="",
+            mode="frames",
+        )
+    )
     assert "ABC-1234" in result
 
 
 # ---------------------------------------------------------------------------
 # ocr_image tests
 # ---------------------------------------------------------------------------
+
 
 def test_ocr_image_returns_structured_results():
     # EasyOCR is hard to mock without installing it; test the function exists

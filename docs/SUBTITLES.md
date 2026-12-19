@@ -6,8 +6,7 @@ Both `analyze_video` and `check_clips_by_date` accept a `subtitles` parameter. W
 
 ```python
 # Generate soft subtitles (.srt) alongside analysis
-result = await analyze_video("D:\\Backups\\clip.mp4", "What was said?",
-    include_audio=True, subtitles=True)
+result = await analyze_video("D:\\Backups\\clip.mp4", "What was said?", include_audio=True, subtitles=True)
 
 # The result includes an ffmpeg command to mux the .srt into the MP4:
 # ffmpeg -i input.mp4 -i input.srt -c copy -c:s mov_text -y output.subtitled.mp4

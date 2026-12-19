@@ -17,6 +17,7 @@ import cleanup_footage as cf  # noqa: E402
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def tmp_dirs():
     """Create temp dirs mimicking Reolink and TP-Link camera directories."""
@@ -49,6 +50,7 @@ def new_file(tmp_dirs):
 # ---------------------------------------------------------------------------
 # cleanup_directory tests
 # ---------------------------------------------------------------------------
+
 
 def test_cleanup_directory_deletes_old_file(tmp_dirs, old_file):
     td1, _ = tmp_dirs
@@ -84,10 +86,12 @@ def test_cleanup_directory_errors_counted(tmp_dirs, monkeypatch):
 
     # Make os.remove raise
     real_remove = os.remove
+
     def boom(path, *a, **k):
         if "old" in path:
             raise PermissionError("denied")
         return real_remove(path, *a, **k)
+
     monkeypatch.setattr(os, "remove", boom)
 
     # Create an old file
@@ -103,6 +107,7 @@ def test_cleanup_directory_errors_counted(tmp_dirs, monkeypatch):
 # ---------------------------------------------------------------------------
 # cleanup() tests
 # ---------------------------------------------------------------------------
+
 
 def test_cleanup_aggregates_multiple_dirs(tmp_dirs):
     td1, td2 = tmp_dirs
@@ -129,6 +134,7 @@ def test_cleanup_aggregates_multiple_dirs(tmp_dirs):
 # ---------------------------------------------------------------------------
 # Path / config tests
 # ---------------------------------------------------------------------------
+
 
 def test_cleanup_logging_configured():
     # Importing the module configures logging; just verify logger exists

@@ -13,9 +13,9 @@ When `include_audio=true`, `analyze_video` and `check_clips_by_date` extract aud
 To change the model, edit `WhisperModel(...)` in `src/video_analyzer_mcp.py`:
 
 ```python
-model = WhisperModel("base", device="cpu", compute_type="int8")     # default
-model = WhisperModel("large-v3", device="cpu", compute_type="int8") # slow, best accuracy
-model = WhisperModel("large-v3", device="cuda", compute_type="float16") # fastest, needs CUDA toolkit
+model = WhisperModel("base", device="cpu", compute_type="int8")  # default
+model = WhisperModel("large-v3", device="cpu", compute_type="int8")  # slow, best accuracy
+model = WhisperModel("large-v3", device="cuda", compute_type="float16")  # fastest, needs CUDA toolkit
 ```
 
 ## Language and translation
@@ -34,8 +34,9 @@ Transcripts are prefixed with the detected language, e.g. `[es] Hola mundo` or `
 result = await analyze_video("D:\\Reolink\\clip.mp4", "What was said?", include_audio=True)
 
 # Force Spanish, translate to English
-result = await analyze_video("D:\\Reolink\\clip.mp4", "What was said?",
-    include_audio=True, language="es", translate=True)
+result = await analyze_video(
+    "D:\\Reolink\\clip.mp4", "What was said?", include_audio=True, language="es", translate=True
+)
 ```
 
 ## Batch transcription ETA

@@ -1,4 +1,4 @@
-"""Tests for cleanup_footage.py"""
+"""Tests for src/cleanup_footage.py"""
 
 import os
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import cleanup_footage as cf  # noqa: E402
 

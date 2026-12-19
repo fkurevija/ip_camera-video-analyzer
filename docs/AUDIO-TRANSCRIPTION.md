@@ -10,7 +10,7 @@ When `include_audio=true`, `analyze_video` and `check_clips_by_date` extract aud
 | `large-v3` | ~3 GB | CPU | ~10-20 minutes | Best | Multilingual. Slow on CPU — not recommended for batch jobs. |
 | `large-v3` | ~3 GB | CUDA | ~10-30 seconds | Best | Requires CUDA toolkit (`cublas64_12.dll`) installed on Windows. See `SETUP-CUDA.md`. |
 
-To change the model, edit `WhisperModel(...)` in `video_analyzer_mcp.py`:
+To change the model, edit `WhisperModel(...)` in `src/video_analyzer_mcp.py`:
 
 ```python
 model = WhisperModel("base", device="cpu", compute_type="int8")     # default

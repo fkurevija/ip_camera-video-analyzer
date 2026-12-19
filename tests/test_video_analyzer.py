@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-# Add repo root to path so we can import video_analyzer_mcp
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Add src/ to path so we can import video_analyzer_mcp
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import video_analyzer_mcp as vam  # noqa: E402
 

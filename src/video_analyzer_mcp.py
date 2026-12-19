@@ -20,7 +20,7 @@ from typing import Optional
 
 from fastmcp import FastMCP
 
-# Helpers live in video_analyzer_helpers.py and are re-exported here so
+# Helpers live in src/video_analyzer_helpers.py and are re-exported here so
 # existing imports of these names from video_analyzer_mcp keep working.
 from video_analyzer_helpers import (  # noqa: F401 - re-exported for backwards compatibility
     FRAMES_DIR_WIDTH,

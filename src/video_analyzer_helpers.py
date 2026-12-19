@@ -5,8 +5,8 @@ Pure helper functions for the IP camera video analyzer.
 Everything here is side-effect light: ffmpeg invocation, audio extraction,
 Whisper transcription, SRT generation, base64 image encoding, Ollama calls,
 clip discovery and OCR. Server policy (the footage allowlist) and the MCP
-tool wrappers live in ``video_analyzer_mcp.py``; the CLI entry point lives
-in ``video_analyzer_cli.py``.
+tool wrappers live in ``src/video_analyzer_mcp.py``; the CLI entry point lives
+in ``src/video_analyzer_cli.py``.
 
 Heavy optional dependencies (faster-whisper, httpx, easyocr, numpy) are
 imported lazily inside the functions that need them so importing this module

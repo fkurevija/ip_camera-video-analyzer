@@ -4,9 +4,9 @@ Command-line entry point for the IP camera video analyzer.
 
 Runs the same MCP tools as the server, with argparse subcommands:
 
-    python3 video_analyzer_cli.py analyze --video clip.mp4 --question "..."
-    python3 video_analyzer_cli.py check --date 2026-12-18 --question "..."
-    python3 video_analyzer_cli.py ocr --video clip.mp4 --question "license plate"
+    python3 src/video_analyzer_cli.py analyze --video clip.mp4 --question "..."
+    python3 src/video_analyzer_cli.py check --date 2026-12-18 --question "..."
+    python3 src/video_analyzer_cli.py ocr --video clip.mp4 --question "license plate"
 
 With no subcommand the MCP server is started over stdio, matching the default
 launch used by Hermes/other MCP clients.

@@ -14,12 +14,12 @@ if "%~1"=="" (
     echo    or: run_transcribe.bat --default
     if not exist "%~dp0transcriptions.txt" (
         echo Defaulting to D:\Backups\Dickhead Fucking Around Next Door
-        python3 transcribe_all.py --dir "D:\Backups\Dickhead Fucking Around Next Door" --output "transcriptions.txt"
+        python3 src\transcribe_all.py --dir "D:\Backups\Dickhead Fucking Around Next Door" --output "transcriptions.txt"
     ) else (
-        python3 transcribe_all.py --dir "D:\Backups\Dickhead Fucking Around Next Door" --output "transcriptions.txt"
+        python3 src\transcribe_all.py --dir "D:\Backups\Dickhead Fucking Around Next Door" --output "transcriptions.txt"
     )
 ) else (
-    python3 transcribe_all.py %*
+    python3 src\transcribe_all.py %*
 )
 
 endlocal

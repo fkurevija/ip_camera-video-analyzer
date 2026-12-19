@@ -2,8 +2,8 @@
 """Batch-transcribe audio from all videos in a directory.
 
 Usage:
-    python3 transcribe_all.py --dir "D:\\Backups\\My Folder" --output "transcriptions.txt"
-    python3 transcribe_all.py --dir "..." --subtitles --resume-from checkpoints.json
+    python3 src/transcribe_all.py --dir "D:\\Backups\\My Folder" --output "transcriptions.txt"
+    python3 src/transcribe_all.py --dir "..." --subtitles --resume-from checkpoints.json
 
 Without --resume-from, starts fresh. With it, skips clips already in the checkpoint.
 """

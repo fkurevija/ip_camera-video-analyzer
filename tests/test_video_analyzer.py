@@ -58,6 +58,17 @@ def outside_root(tmp_path):
     return str(root)
 
 
+@pytest.fixture(autouse=True)
+def _restore_allowed_roots():
+    """Save and restore FOOTAGE_ALLOWED_ROOTS around each test so tests
+    that mutate it don't leak into subsequent tests."""
+    import video_analyzer_mcp as _vam
+
+    original = list(_vam.FOOTAGE_ALLOWED_ROOTS)
+    yield
+    _vam.FOOTAGE_ALLOWED_ROOTS = original
+
+
 # ---------------------------------------------------------------------------
 # validate_path tests
 # ---------------------------------------------------------------------------

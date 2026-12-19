@@ -20,7 +20,7 @@ jobs:
           cache: "pip"
 
       - name: Install ffmpeg (needed for audio extraction tests)
-        run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update -y && sudo apt-get install -y ffmpeg espeak-ng
 
       - name: Install dependencies
         run: |

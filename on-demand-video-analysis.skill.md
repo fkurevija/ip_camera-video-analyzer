@@ -48,9 +48,9 @@ ollama pull llava:7b
 
 Choose based on VRAM: `llava:7b` (~4GB) fits on 8GB cards. Larger models need more.
 
-### 3. Set up shared storage between media-of-moria and analysis machine
+### 3. Set up shared storage between your HA server and the analysis machine
 
-Create an SMB share on the Windows analysis machine and mount it via CIFS on media-of-moria. Home Assistant writes clips directly to this share; the MCP server reads them locally. FTPS on the camera can remain disabled — clips flow through HA instead.
+Create an SMB share on the Windows analysis machine and mount it via CIFS on your HA server. Home Assistant writes clips directly to this share; the MCP server reads them locally. FTPS on the camera can remain disabled — clips flow through HA instead.
 
 - **Windows (elevated PowerShell, Run as Administrator):**
   ```powershell
@@ -109,10 +109,9 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 
 Verify: `hermes config get "mcp_servers.video-analyzer"` shows command, args, enabled.
 
-### 6. Home Assistant automation (media-of-moria)
+### 6. Home Assistant automation
 
-Create automations on media-of-moria (192.168.2.76) that trigger on each camera's
-detection sensor and call `camera.record` to save timestamped clips:
+Create automations on your Home Assistant server that trigger on each camera's detection sensor and call `camera.record` to save timestamped clips:
 
 **Discover entity IDs:**
 ```bash

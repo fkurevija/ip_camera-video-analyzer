@@ -142,7 +142,7 @@ The HA container needs access to the CIFS mounts. Add to your HA service in `doc
 
 ```yaml
 volumes:
-  - /home/fkurevija/DockerData/home-management/homeassistant:/config
+  - /path/to/your/homeassistant/config:/config
   - /etc/localtime:/etc/localtime:ro
   - /run/dbus:/run/dbus:ro
   - /mnt/reolink:/mnt/reolink:rw
@@ -180,8 +180,8 @@ detection but `camera.record` silently produces no file.
 **Two options for TP-Link:**
 
 **A) Snapshot (currently active)** — `camera.snapshot` saves a `.jpg` still image
-to `/mnt/tp-link/` on each person detection. This is what's configured live on
-media-of-moria today.
+to `/mnt/tp-link/` on each person detection. This is what's configured live
+on your Home Assistant server.
 
 **B) FFmpeg RTSP video recording** — Record a 30-second `.mp4` from the camera's
 RTSP stream instead:

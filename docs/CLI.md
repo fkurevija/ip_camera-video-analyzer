@@ -1,32 +1,32 @@
 # CLI usage (direct, no Hermes MCP)
 
-The CLI entry point (`video_analyzer_cli.py`) exposes the same tools as direct commands; `video_analyzer_mcp.py` also works as a launcher:
+The CLI entry point (`src/video_analyzer_cli.py`) exposes the same tools as direct commands; `src/video_analyzer_mcp.py` also works as a launcher:
 
 ```cmd
 # Analyze a single clip
-python3 video_analyzer_cli.py analyze --video "D:\Reolink\clip.mp4" --question "What happened?" --audio
+python3 src/video_analyzer_cli.py analyze --video "D:\Reolink\clip.mp4" --question "What happened?" --audio
 
 # Check all clips from a date
-python3 video_analyzer_cli.py check --date 2026-12-18 --question "Who was at the door?" --folder "D:\Reolink" --audio --language en
+python3 src/video_analyzer_cli.py check --date 2026-12-18 --question "Who was at the door?" --folder "D:\Reolink" --audio --language en
 
 # OCR analysis
-python3 video_analyzer_cli.py ocr --video "D:\Reolink\clip.mp4" --question "license plate"
+python3 src/video_analyzer_cli.py ocr --video "D:\Reolink\clip.mp4" --question "license plate"
 ```
 
 ## Batch transcription with resume
 
-`transcribe_all.py` supports checkpoint/resume and optional subtitles:
+`src/transcribe_all.py` supports checkpoint/resume and optional subtitles:
 
 ```cmd
-python3 transcribe_all.py --dir "D:\Backups\My Folder" --output "transcriptions.txt"
-python3 transcribe_all.py --dir "..." --subtitles --resume-from checkpoints.json
+python3 src/transcribe_all.py --dir "D:\Backups\My Folder" --output "transcriptions.txt"
+python3 src/transcribe_all.py --dir "..." --subtitles --resume-from checkpoints.json
 ```
 
 Use `--model` and `--device` to override the Whisper model/device per run. The checkpoint file (`transcription_checkpoint.json`) tracks completed clips so a crash won't lose progress.
 
 ## Options
 
-`transcribe_all.py` flags:
+`src/transcribe_all.py` flags:
 
 - `--dir` (required): directory containing video files
 - `--output`: output text file (default: `transcriptions.txt`)

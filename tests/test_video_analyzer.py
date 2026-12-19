@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-# Add repo root to path so we can import video_analyzer_mcp
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Add src/ to path so we can import video_analyzer_mcp
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import video_analyzer_mcp as vam  # noqa: E402
 
@@ -26,6 +26,7 @@ def _run(coro):
 # Fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def tmp_frames(tmp_path):
     """Create a few dummy frame files in a temp dir."""
@@ -37,9 +38,41 @@ def tmp_frames(tmp_path):
     return frames
 
 
+@pytest.fixture
+def footage_root(tmp_path):
+    """Temp footage root used in place of the Windows-only D:\\Reolink path.
+
+    Tests set vam.FOOTAGE_ALLOWED_ROOTS to this so path validation behaves
+    identically on Windows, Linux, and macOS CI.
+    """
+    root = tmp_path / "footage"
+    root.mkdir()
+    return str(root)
+
+
+@pytest.fixture
+def outside_root(tmp_path):
+    """A directory deliberately outside FOOTAGE_ALLOWED_ROOTS."""
+    root = tmp_path / "outside"
+    root.mkdir()
+    return str(root)
+
+
+@pytest.fixture(autouse=True)
+def _restore_allowed_roots():
+    """Save and restore FOOTAGE_ALLOWED_ROOTS around each test so tests
+    that mutate it don't leak into subsequent tests."""
+    import video_analyzer_mcp as _vam
+
+    original = list(_vam.FOOTAGE_ALLOWED_ROOTS)
+    yield
+    _vam.FOOTAGE_ALLOWED_ROOTS = original
+
+
 # ---------------------------------------------------------------------------
 # validate_path tests
 # ---------------------------------------------------------------------------
+
 
 def test_validate_path_allowed_file():
     with tempfile.TemporaryDirectory() as td:
@@ -50,10 +83,10 @@ def test_validate_path_allowed_file():
         assert result == str(Path(p).resolve())
 
 
-def test_validate_path_traversal_rejected():
-    vam.FOOTAGE_ALLOWED_ROOTS = [r"D:\Reolink"]
+def test_validate_path_traversal_rejected(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     with pytest.raises(ValueError, match=r"\.\."):
-        vam.validate_path(r"D:\Reolink\..\Windows\system32", must_be_file=False)
+        vam.validate_path(os.path.join(footage_root, "..", "windows", "system32"), must_be_file=False)
 
 
 def test_validate_path_outside_root_rejected():
@@ -65,44 +98,53 @@ def test_validate_path_outside_root_rejected():
             vam.validate_path(p, must_be_file=True)
 
 
-def test_validate_path_nonexistent_file():
-    vam.FOOTAGE_ALLOWED_ROOTS = [r"D:\Reolink"]
+def test_validate_path_nonexistent_file(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
     with pytest.raises(ValueError, match="Not a file"):
-        vam.validate_path(r"D:\Reolink\nonexistent.mp4", must_be_file=True)
+        vam.validate_path(os.path.join(footage_root, "nonexistent.mp4"), must_be_file=True)
 
 
 # ---------------------------------------------------------------------------
 # analyze_video tests
 # ---------------------------------------------------------------------------
 
-def test_analyze_video_file_not_found():
-    result = _run(vam.analyze_video(
-        video_path=r"D:\Reolink\nonexistent.mp4",
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+
+def test_analyze_video_file_not_found(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
+    result = _run(
+        vam.analyze_video(
+            video_path=os.path.join(footage_root, "nonexistent.mp4"),
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error: Not a file" in result
 
 
-def test_analyze_video_path_outside_root():
-    result = _run(vam.analyze_video(
-        video_path=r"C:\Windows\system32\evil.mp4",
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+def test_analyze_video_path_outside_root(footage_root, outside_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
+    result = _run(
+        vam.analyze_video(
+            video_path=os.path.join(outside_root, "evil.mp4"),
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
 
-def test_analyze_video_native_video_placeholder():
-    result = _run(vam.analyze_video(
-        video_path=r"D:\Reolink\test.mp4",
-        question="test",
-        include_audio=False,
-        mode="native_video",
-    ))
+def test_analyze_video_native_video_placeholder(footage_root):
+    result = _run(
+        vam.analyze_video(
+            video_path=os.path.join(footage_root, "test.mp4"),
+            question="test",
+            include_audio=False,
+            mode="native_video",
+        )
+    )
     assert "not yet implemented" in result
 
 
@@ -115,16 +157,16 @@ def test_analyze_video_happy_path(tmp_frames, monkeypatch):
 
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "image_to_base64", lambda p: "fakeb64")
-    monkeypatch.setattr(
-        vam, "analyze_with_ollama", lambda frames, q, t: "Ollama answer"
-    )
+    monkeypatch.setattr(vam, "analyze_with_ollama", lambda frames, q, t: "Ollama answer")
 
-    result = _run(vam.analyze_video(
-        video_path=str(video),
-        question="What is visible?",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=str(video),
+            question="What is visible?",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert result == "Ollama answer"
 
 
@@ -139,12 +181,14 @@ def test_analyze_video_ffmpeg_failure(tmp_frames, monkeypatch):
 
     monkeypatch.setattr(vam, "extract_frames", boom)
 
-    result = _run(vam.analyze_video(
-        video_path=str(video),
-        question="test",
-        include_audio=False,
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video(
+            video_path=str(video),
+            question="test",
+            include_audio=False,
+            mode="frames",
+        )
+    )
     assert "Error: ffmpeg frame extraction failed" in result
 
 
@@ -152,19 +196,17 @@ def test_analyze_video_ffmpeg_failure(tmp_frames, monkeypatch):
 # check_clips_by_date tests
 # ---------------------------------------------------------------------------
 
-def test_check_clips_by_date_no_clips(monkeypatch):
-    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [r"D:\Reolink"])
+
+def test_check_clips_by_date_no_clips(monkeypatch, footage_root):
+    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [footage_root])
     monkeypatch.setattr(vam, "find_clip_files", lambda folder, date: [])
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=r"D:\Reolink"
-    ))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=footage_root))
     assert "No clips found" in result
 
 
-def test_check_clips_by_date_path_validation():
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=r"C:\Windows"
-    ))
+def test_check_clips_by_date_path_validation(monkeypatch, footage_root, outside_root):
+    monkeypatch.setattr(vam, "FOOTAGE_ALLOWED_ROOTS", [footage_root])
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=outside_root))
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
@@ -181,13 +223,9 @@ def test_check_clips_by_date_per_clip(tmp_frames, monkeypatch):
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "image_to_base64", lambda p: "b64")
     monkeypatch.setattr(vam, "extract_audio", lambda vp, td: None)
-    monkeypatch.setattr(
-        vam, "analyze_with_ollama", lambda frames, q, t: f"answer for {len(frames)} frames"
-    )
+    monkeypatch.setattr(vam, "analyze_with_ollama", lambda frames, q, t: f"answer for {len(frames)} frames")
 
-    result = _run(vam.check_clips_by_date(
-        date="2026-12-17", question="test", folder=allowed
-    ))
+    result = _run(vam.check_clips_by_date(date="2026-12-17", question="test", folder=allowed))
     assert "clip1.mp4" in result
     assert "clip2.mp4" in result
     assert "answer for" in result
@@ -197,21 +235,28 @@ def test_check_clips_by_date_per_clip(tmp_frames, monkeypatch):
 # analyze_video_ocr tests
 # ---------------------------------------------------------------------------
 
-def test_analyze_video_ocr_file_not_found():
-    result = _run(vam.analyze_video_ocr(
-        video_path=r"D:\Reolink\nonexistent.mp4",
-        question="license plate",
-        mode="frames",
-    ))
+
+def test_analyze_video_ocr_file_not_found(footage_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=os.path.join(footage_root, "nonexistent.mp4"),
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "Error: Not a file" in result
 
 
-def test_analyze_video_ocr_path_outside_root():
-    result = _run(vam.analyze_video_ocr(
-        video_path=r"C:\Windows\evil.mp4",
-        question="license plate",
-        mode="frames",
-    ))
+def test_analyze_video_ocr_path_outside_root(footage_root, outside_root):
+    vam.FOOTAGE_ALLOWED_ROOTS = [footage_root]
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=os.path.join(outside_root, "evil.mp4"),
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "Error:" in result
     assert "outside allowed footage roots" in result
 
@@ -225,11 +270,13 @@ def test_analyze_video_ocr_no_text_detected(tmp_frames, monkeypatch):
     monkeypatch.setattr(vam, "extract_frames", lambda vp, td: tmp_frames)
     monkeypatch.setattr(vam, "ocr_image", lambda p: [])
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="license plate",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="license plate",
+            mode="frames",
+        )
+    )
     assert "No text detected" in result
 
 
@@ -249,11 +296,13 @@ def test_analyze_video_ocr_question_filter(tmp_frames, monkeypatch):
         ],
     )
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="ABC",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="ABC",
+            mode="frames",
+        )
+    )
     assert "ABC-1234" in result
     assert "Reolink" not in result  # filtered out by question
 
@@ -273,17 +322,20 @@ def test_analyze_video_ocr_no_question_returns_all(tmp_frames, monkeypatch):
         ],
     )
 
-    result = _run(vam.analyze_video_ocr(
-        video_path=str(video),
-        question="",
-        mode="frames",
-    ))
+    result = _run(
+        vam.analyze_video_ocr(
+            video_path=str(video),
+            question="",
+            mode="frames",
+        )
+    )
     assert "ABC-1234" in result
 
 
 # ---------------------------------------------------------------------------
 # ocr_image tests
 # ---------------------------------------------------------------------------
+
 
 def test_ocr_image_returns_structured_results():
     # EasyOCR is hard to mock without installing it; test the function exists

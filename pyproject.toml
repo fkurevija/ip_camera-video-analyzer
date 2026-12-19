@@ -1,0 +1,12 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+# Enable rules: F (pyflakes), E (errors), I (import sorting)
+# Skip style warnings (UP, SIM, RUF, BLE) — they're noisy for existing code
+select = ["F", "E"]
+ignore = ["E501"]  # line length
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]  # sys.path.insert before imports

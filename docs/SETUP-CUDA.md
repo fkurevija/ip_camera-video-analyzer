@@ -50,7 +50,7 @@ Should print `CUDA devices: 1`.
 
 ## 5. Switch Whisper to large-v3 on CUDA
 
-Edit `WhisperModel(...)` in `video_analyzer_mcp.py`:
+Edit `WhisperModel(...)` in `src/video_analyzer_mcp.py`:
 
 ```python
 model = WhisperModel("large-v3", device="cuda", compute_type="float16")

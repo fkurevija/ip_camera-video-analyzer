@@ -5,8 +5,8 @@ Pure helper functions for the IP camera video analyzer.
 Everything here is side-effect light: ffmpeg invocation, audio extraction,
 Whisper transcription, SRT generation, base64 image encoding, Ollama calls,
 clip discovery and OCR. Server policy (the footage allowlist) and the MCP
-tool wrappers live in ``video_analyzer_mcp.py``; the CLI entry point lives
-in ``video_analyzer_cli.py``.
+tool wrappers live in ``src/video_analyzer_mcp.py``; the CLI entry point lives
+in ``src/video_analyzer_cli.py``.
 
 Heavy optional dependencies (faster-whisper, httpx, easyocr, numpy) are
 imported lazily inside the functions that need them so importing this module
@@ -113,39 +113,48 @@ def _run_ffmpeg(args: List[str], timeout: int = 120) -> subprocess.CompletedProc
 def extract_frames(video_path: str, tmpdir: str) -> List[str]:
     """Extract keyframes from an MP4. Returns list of frame image paths."""
     frame_pattern = os.path.join(tmpdir, "frame_%03d.jpg")
-    result = _run_ffmpeg([
-        "-i", video_path,
-        "-vf", f"fps={FRAMES_FPS},scale={FRAMES_DIR_WIDTH}:-2",
-        "-frames:v", str(MAX_FRAMES),
-        frame_pattern,
-    ])
+    result = _run_ffmpeg(
+        [
+            "-i",
+            video_path,
+            "-vf",
+            f"fps={FRAMES_FPS},scale={FRAMES_DIR_WIDTH}:-2",
+            "-frames:v",
+            str(MAX_FRAMES),
+            frame_pattern,
+        ]
+    )
     if result.returncode != 0:
         raise RuntimeError(f"ffmpeg frame extraction failed: {result.stderr}")
-    return sorted(
-        os.path.join(tmpdir, f) for f in os.listdir(tmpdir) if f.startswith("frame_")
-    )
+    return sorted(os.path.join(tmpdir, f) for f in os.listdir(tmpdir) if f.startswith("frame_"))
 
 
 def extract_audio(video_path: str, tmpdir: str) -> Optional[str]:
     """Extract 16 kHz mono WAV audio. Returns path or None if no audio."""
     wav_path = os.path.join(tmpdir, "audio.wav")
-    result = _run_ffmpeg([
-        "-i", video_path,
-        "-vn",
-        "-acodec", "pcm_s16le",
-        "-ar", "16000",
-        "-ac", "1",
-        wav_path,
-    ])
+    result = _run_ffmpeg(
+        [
+            "-i",
+            video_path,
+            "-vn",
+            "-acodec",
+            "pcm_s16le",
+            "-ar",
+            "16000",
+            "-ac",
+            "1",
+            wav_path,
+        ]
+    )
     if result.returncode != 0:
         # No audio stream is not fatal
         return None
     return wav_path if os.path.exists(wav_path) else None
 
 
-def transcribe_audio(wav_path: str, language: Optional[str] = None,
-                     translate: bool = False,
-                     return_segments: bool = False) -> str:
+def transcribe_audio(
+    wav_path: str, language: Optional[str] = None, translate: bool = False, return_segments: bool = False
+) -> str:
     """Transcribe WAV audio with faster-whisper (multilingual).
 
     Model/device are configurable via env vars (defaults preserve the
@@ -179,7 +188,7 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
     with wave.open(wav_path, "rb") as wf:
         n_channels = wf.getnchannels()
         sample_width = wf.getsampwidth()
-        framerate = wf.getframerate()
+        wf.getframerate()
         n_frames = wf.getnframes()
         raw = wf.readframes(n_frames)
 
@@ -195,8 +204,7 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
         audio = audio.reshape(-1, n_channels).mean(axis=1)
 
     task = "translate" if translate else "transcribe"
-    segments, info = model.transcribe(audio, beam_size=5,
-                                      language=language, task=task)
+    segments, info = model.transcribe(audio, beam_size=5, language=language, task=task)
     # faster-whisper returns a lazy generator; materialize it once so the
     # text join below does not exhaust it before segments are returned.
     segments = list(segments)
@@ -211,7 +219,7 @@ def transcribe_audio(wav_path: str, language: Optional[str] = None,
 
 def format_timestamp(seconds: float) -> str:
     """Format seconds as SRT timestamp (HH:MM:SS,mmm)."""
-    td = __import__('datetime').timedelta(seconds=seconds)
+    td = __import__("datetime").timedelta(seconds=seconds)
     total_ms = int(td.total_seconds() * 1000)
     hours = total_ms // 3_600_000
     minutes = (total_ms % 3_600_000) // 60_000
@@ -231,10 +239,13 @@ def segments_to_srt(segments) -> str:
     return "\n".join(lines)
 
 
-def generate_subtitles(video_path: str, subtitles_path: str,
-                       language: Optional[str] = None,
-                       translate: bool = False,
-                       wav_path: Optional[str] = None) -> str:
+def generate_subtitles(
+    video_path: str,
+    subtitles_path: str,
+    language: Optional[str] = None,
+    translate: bool = False,
+    wav_path: Optional[str] = None,
+) -> str:
     """Generate soft subtitles (.srt) for a video clip.
 
     Args:
@@ -255,22 +266,27 @@ def generate_subtitles(video_path: str, subtitles_path: str,
     if wav_path is not None:
         if not os.path.exists(wav_path):
             return f"Error: WAV file not found: {wav_path}"
-        text, segments = transcribe_audio(wav_path, language=language,
-                                          translate=translate,
-                                          return_segments=True)
+        text, segments = transcribe_audio(wav_path, language=language, translate=translate, return_segments=True)
     else:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_wav = os.path.join(tmpdir, "audio.wav")
-            result = _run_ffmpeg([
-                "-i", video_path,
-                "-vn", "-acodec", "pcm_s16le",
-                "-ar", "16000", "-ac", "1", tmp_wav,
-            ])
+            result = _run_ffmpeg(
+                [
+                    "-i",
+                    video_path,
+                    "-vn",
+                    "-acodec",
+                    "pcm_s16le",
+                    "-ar",
+                    "16000",
+                    "-ac",
+                    "1",
+                    tmp_wav,
+                ]
+            )
             if result.returncode != 0 or not os.path.exists(tmp_wav):
                 return f"Error: Could not extract audio from {video_path}"
-            text, segments = transcribe_audio(tmp_wav, language=language,
-                                              translate=translate,
-                                              return_segments=True)
+            text, segments = transcribe_audio(tmp_wav, language=language, translate=translate, return_segments=True)
 
     # Write SRT file
     srt_content = segments_to_srt(segments)
@@ -280,8 +296,7 @@ def generate_subtitles(video_path: str, subtitles_path: str,
     return subtitles_path
 
 
-def mux_subtitles_command(video_path: str, subtitles_path: str,
-                          output_path: str) -> str:
+def mux_subtitles_command(video_path: str, subtitles_path: str, output_path: str) -> str:
     """Generate ffmpeg command to mux soft subtitles into an MP4.
 
     Returns the ffmpeg command string (ready to run).
@@ -292,8 +307,7 @@ def mux_subtitles_command(video_path: str, subtitles_path: str,
     )
 
 
-def mux_subtitles(video_path: str, subtitles_path: str,
-                  output_path: Optional[str] = None) -> str:
+def mux_subtitles(video_path: str, subtitles_path: str, output_path: Optional[str] = None) -> str:
     """Mux soft subtitles into an MP4 by running ffmpeg directly.
 
     If output_path is None, defaults to <video>.subtitled.mp4.
@@ -316,8 +330,7 @@ def image_to_base64(path: str) -> str:
         return base64.b64encode(f.read()).decode("utf-8")
 
 
-def analyze_with_ollama(frames_b64: List[str], question: str,
-                        transcript: Optional[str] = None) -> str:
+def analyze_with_ollama(frames_b64: List[str], question: str, transcript: Optional[str] = None) -> str:
     """Send frames (+optional transcript) to Ollama vision model.
     Uses keep_alive: 0 so the model unloads from VRAM immediately."""
     import httpx
@@ -326,15 +339,15 @@ def analyze_with_ollama(frames_b64: List[str], question: str,
     text_parts = [f"Question: {question}"]
     if transcript:
         text_parts.append(f"Audio transcript: {transcript}")
-    text_parts.append(
-        "Answer concisely. If the answer is yes/no, start with YES or NO."
-    )
+    text_parts.append("Answer concisely. If the answer is yes/no, start with YES or NO.")
 
-    messages = [{
-        "role": "user",
-        "content": "\n".join(text_parts),
-        "images": frames_b64,  # Ollama expects images as base64 array
-    }]
+    messages = [
+        {
+            "role": "user",
+            "content": "\n".join(text_parts),
+            "images": frames_b64,  # Ollama expects images as base64 array
+        }
+    ]
 
     payload = {
         "model": OLLAMA_VISION_MODEL,
@@ -353,7 +366,7 @@ def analyze_with_ollama(frames_b64: List[str], question: str,
 
 def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[str, Any]]:
     """Find MP4 files in folder, optionally filtered by date prefix.
-    
+
     Matches filenames containing YYYYMMDD (e.g., Garage Camera_00_20261217192801.mp4).
     """
     folder_path = Path(folder)
@@ -374,12 +387,14 @@ def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[st
         if date_compact and date_compact not in f.name:
             continue
         stat = f.stat()
-        clips.append({
-            "path": str(f),
-            "name": f.name,
-            "size": stat.st_size,
-            "mtime": datetime.fromtimestamp(stat.st_mtime),
-        })
+        clips.append(
+            {
+                "path": str(f),
+                "name": f.name,
+                "size": stat.st_size,
+                "mtime": datetime.fromtimestamp(stat.st_mtime),
+            }
+        )
     return clips
 
 
@@ -388,7 +403,7 @@ def ocr_image(image_path: str) -> List[Dict[str, Any]]:
     Returns list of {text, confidence, bbox} dicts."""
     import easyocr
 
-    reader = easyocr.Reader(['en'], gpu=False)  # CPU-only to avoid VRAM contention
+    reader = easyocr.Reader(["en"], gpu=False)  # CPU-only to avoid VRAM contention
     results = reader.readtext(image_path)
 
     return [

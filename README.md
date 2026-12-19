@@ -22,13 +22,13 @@ MCP Server (Windows, Hermes)
 
 | File | Purpose |
 |------|---------|
-| `video_analyzer_mcp.py` | FastMCP server with `analyze_video` and `check_clips_by_date` tools (also a CLI launcher) |
-| `video_analyzer_helpers.py` | Pure helpers: ffmpeg, audio/transcription, subtitles, OCR, Ollama, clip discovery |
-| `video_analyzer_cli.py` | argparse CLI entry (`analyze`, `check`, `ocr`); no subcommand starts the MCP server |
+| `src/video_analyzer_mcp.py` | FastMCP server with `analyze_video` and `check_clips_by_date` tools (also a CLI launcher) |
+| `src/video_analyzer_helpers.py` | Pure helpers: ffmpeg, audio/transcription, subtitles, OCR, Ollama, clip discovery |
+| `src/video_analyzer_cli.py` | argparse CLI entry (`analyze`, `check`, `ocr`); no subcommand starts the MCP server |
 | `ha_automation_template.yaml` | Home Assistant automation for recording clips on detection |
-| `ftp_server.py` | FTPS server — camera upload path (optional) |
-| `cleanup_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
-| `transcribe_all.py` | Batch transcription CLI with checkpoint/resume |
+| `src/ftp_server.py` | FTPS server — camera upload path (optional) |
+| `src/cleanup_footage.py` | Daily cleanup script (7-day retention, multi-directory) |
+| `src/transcribe_all.py` | Batch transcription CLI with checkpoint/resume |
 | `run_transcribe.bat` | Windows batch wrapper with CUDA PATH setup |
 
 ## Documentation
@@ -38,7 +38,7 @@ MCP Server (Windows, Hermes)
 | `docs/SETUP-CUDA.md` | CUDA toolkit installation, PATH config, GPU verification, model switching |
 | `docs/AUDIO-TRANSCRIPTION.md` | Whisper model options (base/large-v3, CPU/CUDA), language/translate, batch ETA |
 | `docs/SUBTITLES.md` | Soft vs hard subtitles, mux commands, SRT generation, batch subtitles |
-| `docs/CLI.md` | Direct CLI commands (`analyze`, `check`, `ocr`) and `transcribe_all.py` options |
+| `docs/CLI.md` | Direct CLI commands (`analyze`, `check`, `ocr`) and `src/transcribe_all.py` options |
 
 ## Prerequisites (Windows)
 
@@ -67,7 +67,7 @@ ollama pull llava:7b
 
 ```cmd
 hermes config set "mcp_servers.video-analyzer.command" "<path-to-python3>"
-hermes config set "mcp_servers.video-analyzer.args" '["<path-to-video_analyzer_mcp.py"]'
+hermes config set "mcp_servers.video-analyzer.args" '["<path-to-repo>/src/video_analyzer_mcp.py"]'
 hermes config set "mcp_servers.video-analyzer.enabled" true
 ```
 
@@ -81,7 +81,7 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 
 ## Security
 
-All file paths are validated against `FOOTAGE_ALLOWED_ROOTS` in `video_analyzer_mcp.py` before access. Path traversal (`..`), symlinks outside allowed roots, and any path not under the configured footage directories are rejected. Edit `FOOTAGE_ALLOWED_ROOTS` when adding new camera directories.
+All file paths are validated against `FOOTAGE_ALLOWED_ROOTS` in `src/video_analyzer_mcp.py` before access. Path traversal (`..`), symlinks outside allowed roots, and any path not under the configured footage directories are rejected. Edit `FOOTAGE_ALLOWED_ROOTS` when adding new camera directories.
 
 ## Testing
 
@@ -97,4 +97,4 @@ python3 -m pytest tests/ -v
 
 Ollama vision model uses `keep_alive: 0` by default, so the model unloads from VRAM immediately after each tool call. `ollama ps` returns empty when idle.
 
-If you want the model to persist in GPU memory between calls (avoiding cold-start load time), set `keep_alive` to a positive value (e.g., `keep_alive: 1` keeps it for 1 minute; `-1` keeps it indefinitely). In `video_analyzer_mcp.py`, this is the `"keep_alive": 0` field in the `/api/chat` payload — change it to keep the model resident.
+If you want the model to persist in GPU memory between calls (avoiding cold-start load time), set `keep_alive` to a positive value (e.g., `keep_alive: 1` keeps it for 1 minute; `-1` keeps it indefinitely). In `src/video_analyzer_mcp.py`, this is the `"keep_alive": 0` field in the `/api/chat` payload — change it to keep the model resident.

@@ -1,15 +1,14 @@
-"""Tests for cleanup_footage.py"""
+"""Tests for src/cleanup_footage.py"""
 
 import os
 import sys
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import cleanup_footage as cf  # noqa: E402
 
@@ -17,6 +16,7 @@ import cleanup_footage as cf  # noqa: E402
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture
 def tmp_dirs():
@@ -51,6 +51,7 @@ def new_file(tmp_dirs):
 # cleanup_directory tests
 # ---------------------------------------------------------------------------
 
+
 def test_cleanup_directory_deletes_old_file(tmp_dirs, old_file):
     td1, _ = tmp_dirs
     cf.FOOTAGE_DIRS = [td1]
@@ -73,8 +74,8 @@ def test_cleanup_directory_keeps_new_file(tmp_dirs, old_file, new_file):
     assert os.path.exists(new_file)
 
 
-def test_cleanup_directory_nonexistent_dir():
-    deleted, dirs, errors, size = cf.cleanup_directory(r"D:\Does\Not\Exist")
+def test_cleanup_directory_nonexistent_dir(tmp_path):
+    deleted, dirs, errors, size = cf.cleanup_directory(os.path.join(tmp_path, "does", "not", "exist"))
     assert deleted == 0
     assert errors == 0
 
@@ -85,10 +86,12 @@ def test_cleanup_directory_errors_counted(tmp_dirs, monkeypatch):
 
     # Make os.remove raise
     real_remove = os.remove
+
     def boom(path, *a, **k):
         if "old" in path:
             raise PermissionError("denied")
         return real_remove(path, *a, **k)
+
     monkeypatch.setattr(os, "remove", boom)
 
     # Create an old file
@@ -104,6 +107,7 @@ def test_cleanup_directory_errors_counted(tmp_dirs, monkeypatch):
 # ---------------------------------------------------------------------------
 # cleanup() tests
 # ---------------------------------------------------------------------------
+
 
 def test_cleanup_aggregates_multiple_dirs(tmp_dirs):
     td1, td2 = tmp_dirs
@@ -130,6 +134,7 @@ def test_cleanup_aggregates_multiple_dirs(tmp_dirs):
 # ---------------------------------------------------------------------------
 # Path / config tests
 # ---------------------------------------------------------------------------
+
 
 def test_cleanup_logging_configured():
     # Importing the module configures logging; just verify logger exists

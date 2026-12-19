@@ -4,9 +4,9 @@ Command-line entry point for the IP camera video analyzer.
 
 Runs the same MCP tools as the server, with argparse subcommands:
 
-    python3 video_analyzer_cli.py analyze --video clip.mp4 --question "..."
-    python3 video_analyzer_cli.py check --date 2026-12-18 --question "..."
-    python3 video_analyzer_cli.py ocr --video clip.mp4 --question "license plate"
+    python3 src/video_analyzer_cli.py analyze --video clip.mp4 --question "..."
+    python3 src/video_analyzer_cli.py check --date 2026-12-18 --question "..."
+    python3 src/video_analyzer_cli.py ocr --video clip.mp4 --question "license plate"
 
 With no subcommand the MCP server is started over stdio, matching the default
 launch used by Hermes/other MCP clients.
@@ -70,14 +70,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.command == "analyze":
-        result = asyncio.run(analyze_video(
-            video_path=args.video,
-            question=args.question,
-            include_audio=args.audio,
-            language=args.language,
-            translate=args.translate,
-            subtitles=args.subtitles,
-        ))
+        result = asyncio.run(
+            analyze_video(
+                video_path=args.video,
+                question=args.question,
+                include_audio=args.audio,
+                language=args.language,
+                translate=args.translate,
+                subtitles=args.subtitles,
+            )
+        )
         print(result)
         if args.subtitles and args.mux_subtitles:
             # Re-run with auto-mux: extract subtitles and run ffmpeg
@@ -85,9 +87,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 srt = os.path.join(tmpdir, "subs.srt")
                 try:
                     video_path = validate_path(args.video, must_be_file=True)
-                    r = generate_subtitles(video_path, srt,
-                                          language=args.language,
-                                          translate=args.translate)
+                    r = generate_subtitles(video_path, srt, language=args.language, translate=args.translate)
                     if not r.startswith("Error:"):
                         out = mux_subtitles(video_path, srt)
                         print(f"\nMuxed: {out}")
@@ -95,22 +95,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                     print(f"\nMux error: {e}")
 
     elif args.command == "check":
-        result = asyncio.run(check_clips_by_date(
-            date=args.date,
-            question=args.question,
-            folder=args.folder,
-            include_audio=args.audio,
-            language=args.language,
-            translate=args.translate,
-            subtitles=args.subtitles,
-        ))
+        result = asyncio.run(
+            check_clips_by_date(
+                date=args.date,
+                question=args.question,
+                folder=args.folder,
+                include_audio=args.audio,
+                language=args.language,
+                translate=args.translate,
+                subtitles=args.subtitles,
+            )
+        )
         print(result)
 
     elif args.command == "ocr":
-        result = asyncio.run(analyze_video_ocr(
-            video_path=args.video,
-            question=args.question,
-        ))
+        result = asyncio.run(
+            analyze_video_ocr(
+                video_path=args.video,
+                question=args.question,
+            )
+        )
         print(result)
 
     return 0

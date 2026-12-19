@@ -20,7 +20,7 @@ from typing import Optional
 
 from fastmcp import FastMCP
 
-# Helpers live in video_analyzer_helpers.py and are re-exported here so
+# Helpers live in src/video_analyzer_helpers.py and are re-exported here so
 # existing imports of these names from video_analyzer_mcp keep working.
 from video_analyzer_helpers import (  # noqa: F401 - re-exported for backwards compatibility
     FRAMES_DIR_WIDTH,
@@ -90,13 +90,8 @@ def validate_path(path_str: str, must_be_file: bool = False) -> str:
             raise ValueError(f"Symlink target outside allowed roots: {path_str}")
 
     # Check the path is under an allowed root
-    if not any(
-        resolved.is_relative_to(root) for root in map(Path, FOOTAGE_ALLOWED_ROOTS)
-    ):
-        raise ValueError(
-            f"Path outside allowed footage roots: {resolved} "
-            f"(allowed: {FOOTAGE_ALLOWED_ROOTS})"
-        )
+    if not any(resolved.is_relative_to(root) for root in map(Path, FOOTAGE_ALLOWED_ROOTS)):
+        raise ValueError(f"Path outside allowed footage roots: {resolved} (allowed: {FOOTAGE_ALLOWED_ROOTS})")
 
     if must_be_file and not resolved.is_file():
         raise ValueError(f"Not a file or does not exist: {resolved}")
@@ -107,6 +102,7 @@ def validate_path(path_str: str, must_be_file: bool = False) -> str:
 # ---------------------------------------------------------------------------
 # MCP Tools
 # ---------------------------------------------------------------------------
+
 
 @mcp.tool()
 async def analyze_video(
@@ -132,10 +128,7 @@ async def analyze_video(
             Use mux_subtitles_command() to merge into the MP4.
     """
     if mode == "native_video":
-        return (
-            "native_video mode is not yet implemented. "
-            "Use mode='frames' for still-frame analysis."
-        )
+        return "native_video mode is not yet implemented. Use mode='frames' for still-frame analysis."
 
     try:
         video_path = validate_path(video_path, must_be_file=True)
@@ -155,15 +148,13 @@ async def analyze_video(
         if include_audio:
             wav_path = extract_audio(video_path, tmpdir)
             if wav_path:
-                transcript = transcribe_audio(wav_path, language=language,
-                                              translate=translate)
+                transcript = transcribe_audio(wav_path, language=language, translate=translate)
                 if subtitles:
                     srt_name = Path(video_path).stem + ".srt"
                     srt_path = os.path.join(tmpdir, srt_name)
-                    srt_result = generate_subtitles(video_path, srt_path,
-                                                    language=language,
-                                                    translate=translate,
-                                                    wav_path=wav_path)
+                    srt_result = generate_subtitles(
+                        video_path, srt_path, language=language, translate=translate, wav_path=wav_path
+                    )
                     if srt_result.startswith("Error:"):
                         srt_path = None
                     else:
@@ -174,8 +165,7 @@ async def analyze_video(
         result = analyze_with_ollama(frames_b64, question, transcript)
 
     if srt_path:
-        mux_cmd = mux_subtitles_command(video_path, srt_path,
-                                        str(Path(video_path).with_suffix(".subtitled.mp4")))
+        mux_cmd = mux_subtitles_command(video_path, srt_path, str(Path(video_path).with_suffix(".subtitled.mp4")))
         result += f"\n\nSoft subtitles saved: {srt_path}\n"
         result += f"To mux into MP4: {mux_cmd}"
 
@@ -227,15 +217,13 @@ async def check_clips_by_date(
             if include_audio:
                 wav_path = extract_audio(clip["path"], tmpdir)
                 if wav_path:
-                    transcript = transcribe_audio(wav_path, language=language,
-                                                  translate=translate)
+                    transcript = transcribe_audio(wav_path, language=language, translate=translate)
                     if subtitles:
                         srt_name = Path(clip["path"]).stem + ".srt"
                         srt_path = os.path.join(tmpdir, srt_name)
-                        srt_result = generate_subtitles(clip["path"], srt_path,
-                                                        language=language,
-                                                        translate=translate,
-                                                        wav_path=wav_path)
+                        srt_result = generate_subtitles(
+                            clip["path"], srt_path, language=language, translate=translate, wav_path=wav_path
+                        )
                         if not srt_result.startswith("Error:"):
                             final_srt = str(Path(clip["path"]).with_suffix(".srt"))
                             shutil.copy2(srt_path, final_srt)
@@ -243,23 +231,17 @@ async def check_clips_by_date(
                             srt_files.append(srt_path)
 
             answer = analyze_with_ollama(frames_b64, question, transcript)
-            results.append(
-                f"\n--- {clip['name']} ({clip['size']} bytes) ---\n{answer}"
-            )
+            results.append(f"\n--- {clip['name']} ({clip['size']} bytes) ---\n{answer}")
 
     output = "\n".join(results)
 
     if srt_files:
         output += "\n\nSoft subtitles generated:\n"
         for srt in srt_files:
-            mux_cmd = mux_subtitles_command(
-                srt.replace(".srt", ".mp4"), srt,
-                srt.replace(".srt", ".subtitled.mp4")
-            )
+            mux_cmd = mux_subtitles_command(srt.replace(".srt", ".mp4"), srt, srt.replace(".srt", ".subtitled.mp4"))
             output += f"  {srt}\n  Mux: {mux_cmd}\n"
 
     return output
-
 
 
 @mcp.tool()
@@ -294,10 +276,7 @@ async def analyze_video_ocr(
                 # If a question was provided, filter to matching text only
                 if q_lower and q_lower not in text.lower():
                     continue
-                all_results.append(
-                    f"{os.path.basename(frame_path)}: '{text}' "
-                    f"(confidence: {result['confidence']})"
-                )
+                all_results.append(f"{os.path.basename(frame_path)}: '{text}' (confidence: {result['confidence']})")
 
     if not all_results:
         return "No text detected in any frames."

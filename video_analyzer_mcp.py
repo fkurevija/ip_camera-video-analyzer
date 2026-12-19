@@ -328,6 +328,28 @@ def mux_subtitles_command(video_path: str, subtitles_path: str,
     )
 
 
+def mux_subtitles(video_path: str, subtitles_path: str,
+                  output_path: Optional[str] = None) -> str:
+    """Mux soft subtitles into an MP4 by running ffmpeg directly.
+
+    If output_path is None, defaults to <video>.subtitled.mp4.
+    Returns the output path on success, or an error message.
+    """
+    import os
+    import subprocess
+
+    if output_path is None:
+        base, _ = os.path.splitext(video_path)
+        output_path = f"{base}.subtitled.mp4"
+
+    cmd = mux_subtitles_command(video_path, subtitles_path, output_path)
+    result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        return f"Error muxing subtitles: {result.stderr}"
+    return output_path
+
+
 def image_to_base64(path: str) -> str:
     with open(path, "rb") as f:
         return base64.b64encode(f.read()).decode("utf-8")
@@ -501,7 +523,7 @@ async def analyze_video(
 async def check_clips_by_date(
     date: str,
     question: str,
-    folder: str = "D:\\\\Reolink",
+    folder: str = r"D:\Reolink",
     include_audio: bool = False,
     mode: str = "frames",
     language: Optional[str] = None,
@@ -626,4 +648,85 @@ async def analyze_video_ocr(
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    mcp.run()
+    import argparse
+    import asyncio
+
+    parser = argparse.ArgumentParser(description="IP Camera Video Analyzer")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # analyze_video subcommand
+    ap = sub.add_parser("analyze", help="Analyze a single video file")
+    ap.add_argument("--video", required=True, help="Path to MP4 file")
+    ap.add_argument("--question", required=True, help="Question to answer")
+    ap.add_argument("--audio", action="store_true", help="Include audio transcription")
+    ap.add_argument("--language", default=None, help="Language code (e.g., 'es', 'fr')")
+    ap.add_argument("--translate", action="store_true", help="Translate audio to English")
+    ap.add_argument("--subtitles", action="store_true", help="Generate soft subtitles")
+    ap.add_argument("--mux-subtitles", action="store_true", help="Mux subtitles into MP4")
+
+    # check_clips_by_date subcommand
+    ap2 = sub.add_parser("check", help="Analyze all clips from a date")
+    ap2.add_argument("--date", required=True, help="Date in YYYY-MM-DD format")
+    ap2.add_argument("--question", required=True, help="Question to answer")
+    ap2.add_argument("--folder", default=r"D:\Reolink", help="Directory containing clips")
+    ap2.add_argument("--audio", action="store_true", help="Include audio transcription")
+    ap2.add_argument("--language", default=None, help="Language code")
+    ap2.add_argument("--translate", action="store_true", help="Translate audio to English")
+    ap2.add_argument("--subtitles", action="store_true", help="Generate soft subtitles")
+
+    # OCR subcommand
+    ap3 = sub.add_parser("ocr", help="OCR analysis of a video")
+    ap3.add_argument("--video", required=True, help="Path to MP4 file")
+    ap3.add_argument("--question", required=True, help="What text to look for")
+
+    args = parser.parse_args()
+
+    if args.command == "analyze":
+        result = asyncio.run(analyze_video(
+            video_path=args.video,
+            question=args.question,
+            include_audio=args.audio,
+            language=args.language,
+            translate=args.translate,
+            subtitles=args.subtitles,
+        ))
+        print(result)
+        if args.subtitles and args.mux_subtitles:
+            # Re-run with auto-mux: extract subtitles and run ffmpeg
+            import tempfile
+            import os as _os
+            import subprocess
+            try:
+                video_path = validate_path(args.video, must_be_file=True)
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    srt = _os.path.join(tmpdir, "subs.srt")
+                    r = generate_subtitles(video_path, srt,
+                                          language=args.language,
+                                          translate=args.translate)
+                    if not r.startswith("Error:"):
+                        out = mux_subtitles(video_path, srt)
+                        print(f"\nMuxed: {out}")
+            except Exception as e:
+                print(f"\nMux error: {e}")
+
+    elif args.command == "check":
+        result = asyncio.run(check_clips_by_date(
+            date=args.date,
+            question=args.question,
+            folder=args.folder,
+            include_audio=args.audio,
+            language=args.language,
+            translate=args.translate,
+            subtitles=args.subtitles,
+        ))
+        print(result)
+
+    elif args.command == "ocr":
+        result = asyncio.run(analyze_video_ocr(
+            video_path=args.video,
+            question=args.question,
+        ))
+        print(result)
+
+    else:
+        mcp.run()

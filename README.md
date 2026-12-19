@@ -101,22 +101,55 @@ Copy the template contents into your HA `automations.yaml`, updating entity IDs 
 - **Give each automation a unique `id:`** field so it can be edited from the HA UI
 - **Use list format** (`- alias: ...`) for multiple automations — duplicate top-level keys (`alias`, `trigger`, `action`, etc.) in flat YAML cause only the last entry to survive
 
+Verify automations loaded in **Settings > Automations & Scenes**.
+
+### TP-Link Tapo camera note
+
+The TP-Link Tapo integration's `camera.live_view` entity does **not** support
+`camera.record` (video-to-file). The automation triggers correctly on person
+detection but `camera.record` silently produces no file.
+
+**Two options for TP-Link:**
+
+**A) Snapshot (currently active)** — `camera.snapshot` saves a `.jpg` still image
+to `/mnt/tp-link/` on each person detection. This is what's configured live on
+media-of-moria today.
+
+**B) FFmpeg RTSP video recording** — Record a 30-second `.mp4` from the camera's
+RTSP stream instead:
+
+1. In the Tapo app: Camera Settings → Privacy → enable **RTSP ONVIF** (this
+   creates/sets a password for RTSP access).
+2. Find the camera IP: Tapo app → Device Settings → Device Info → IP address.
+3. RTSP URL format: `rtsp://admin:<password>@<camera-ip>:554/stream1` (main
+   stream) or `/stream2` (lower-res sub stream).
+4. Add a `shell_command` to HA `configuration.yaml`:
+
+```yaml
+shell_command:
+  record_tp_link_ffmpeg: >
+    ffmpeg -hide_banner -loglevel error -rtsp_transport tcp -i
+    "rtsp://admin:<password>@<camera-ip>:554/stream1"
+    -t 30 -c copy -f mp4 -y "/mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4"
+```
+
+5. Replace the `camera.snapshot` action in your TP-Link automation with a call
+   to `shell_command.record_tp_link_ffmpeg` (see commented example in
+   `ha_automation_template.yaml`).
+
 ### 5. Restart Home Assistant
 
 ```bash
 docker restart homeassistant
 ```
 
-Verify automations loaded in **Settings > Automations & Scenes**.
-
-
 ## MCP Tools
 
 | Tool | Description |
 |------|-------------|
-|| `analyze_video(video_path, question, include_audio, mode)` | Analyze a single MP4 clip (vision model) |
-|| `check_clips_by_date(date, question, folder, include_audio, mode)` | Analyze all clips from a date (vision model) |
-|| `analyze_video_ocr(video_path, question, mode)` | Run EasyOCR on video frames to read text (e.g., license plates, signs) |
+| `analyze_video(video_path, question, include_audio, mode)` | Analyze a single MP4 clip (vision model) |
+| `check_clips_by_date(date, question, folder, include_audio, mode)` | Analyze all clips from a date (vision model) |
+| `analyze_video_ocr(video_path, question, mode)` | Run EasyOCR on video frames to read text (e.g., license plates, signs) |
 
 Both `analyze_video` tools use Tier 1 analysis (still frames + optional Whisper audio + Ollama vision) with `keep_alive: 0` for zero-idle VRAM.
 

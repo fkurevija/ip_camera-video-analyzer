@@ -7,10 +7,10 @@ On-demand video analysis for IP camera footage using local vision models via an 
 ```
 IP Camera (any brand)
     └─ detects person/package/motion
-    └─ camera.record → saves 30s .mp4 clip to CIFS mount
-    └─ CIFS mount → Windows share → footage directory
+    └─ clips saved to footage directory (by HA automation, FFmpeg script, or manually)
 
 MCP Server (Windows, Hermes)
+    └─ reads MP4 clips from footage directory
     └─ FastMCP over stdio
     └─ ffmpeg extracts keyframes (fps=0.5, 720px, max 6 frames)
     └─ optional: faster-whisper transcribes audio (16 kHz mono)

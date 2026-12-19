@@ -1,42 +1,59 @@
 # Home Assistant automation for IP camera clip recording
-# Save to: your HA automations.yaml
-# on your Home Assistant server
+# Save to: your HA automations.yaml on your Home Assistant server
 #
 # Prerequisites:
-# - IP camera integrated in HA
-# - CIFS share mounted at /mnt/footage on your HA server
-# - Replace entity_ids below with your actual camera/sensor entities
+# - IP camera integrated in Home Assistant (person/motion detection entities)
+# - CIFS share mounted on your HA server (e.g., /mnt/reolink, /mnt/tp-link)
+# - Add bind mounts to your HA docker-compose so the container can access them:
+#     volumes:
+#       - /mnt/reolink:/mnt/reolink:rw
+#       - /mnt/tp-link:/mnt/tp-link:rw
+# - Add allowlist_external_dirs under homeassistant: in configuration.yaml:
+#     homeassistant:
+#       allowlist_external_dirs:
+#         - /mnt/reolink
+#         - /mnt/tp-link
 #
+# IMPORTANT YAML GOTCHAS:
+# - Always quote 'on' and 'off' in trigger 'to' fields: to: 'on' (unquoted on/off
+#   are parsed as boolean True/False and the trigger will never fire)
+# - Give each automation a unique id: field so it can be edited from the UI
+# - Never reuse top-level keys (alias, trigger, action, etc.) across automations
+#   in a flat YAML structure — use a list format (- alias: ...) so each entry is
+#   a separate document element
+
 # Example: Reolink Garage Camera (person detection)
-alias: "Record camera clip on person detection"
-description: "Record a 30-second clip on person detection, saved to Windows share"
-trigger:
-  - platform: state
-    entity_id: binary_sensor.your_camera_person
-    to: "on"
-condition: []
-action:
-  - service: camera.record
-    target:
-      entity_id: camera.your_camera
-    data:
-      duration: 30
-      filename: /mnt/footage/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
-mode: single
+- id: record_reolink_garage_clip_on_person_detection
+  alias: record_reolink_garage_clip_on_person_detection
+  description: Record a 30-second clip on person detection, saved to Windows share
+  trigger:
+    - platform: state
+      entity_id: binary_sensor.your_camera_person
+      to: 'on'
+  condition: []
+  action:
+    - service: camera.record
+      target:
+        entity_id: camera.your_camera_fluent_lens_1
+      data:
+        duration: 30
+        filename: /mnt/reolink/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
+  mode: single
 
 # Example: TP-Link Office Camera (person detection via switch)
-# alias: "Record Office Camera clip on person detection"
-# description: "Record a 30-second clip on person detection, saved to Windows share"
-# trigger:
-#   - platform: state
-#     entity_id: switch.your_camera_person_detection
-#     to: "on"
-# condition: []
-# action:
-#   - service: camera.record
-#     target:
-#       entity_id: camera.your_camera_live_view
-#     data:
-#       duration: 30
-#       filename: /mnt/footage/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
-# mode: single
+- id: record_tp_link_office_clip_on_person_detection
+  alias: record_tp_link_office_clip_on_person_detection
+  description: Record a 30-second clip on person detection, saved to Windows share
+  trigger:
+    - platform: state
+      entity_id: switch.your_camera_person_detection
+      to: 'on'
+  condition: []
+  action:
+    - service: camera.record
+      target:
+        entity_id: camera.your_camera_live_view
+      data:
+        duration: 30
+        filename: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
+  mode: single

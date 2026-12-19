@@ -12,7 +12,7 @@ IP Camera (any brand)
 
 MCP Server (Windows, Hermes)
     └─ FastMCP over stdio
-    └─ ffmpeg extracts keyframes (fps=0.5, 720px, max 15 frames)
+    └─ ffmpeg extracts keyframes (fps=0.5, 720px, max 6 frames)
     └─ optional: faster-whisper transcribes audio (16 kHz mono)
     └─ Ollama vision model (llava:7b, keep_alive: 0)
     └─ model unloads from VRAM immediately after each call
@@ -58,15 +58,57 @@ hermes config set "mcp_servers.video-analyzer.enabled" true
 
 ## Home Assistant (HA server)
 
-1. Mount the Windows share:
-   ```bash
-   sudo mkdir -p /mnt/footage
-   sudo mount -t cifs //<windows-host>/<share-name> /mnt/footage -o username=<your-user>,vers=3.0
-   ```
+### 1. Mount the Windows share on your HA server
 
-2. Copy `ha_automation_template.yaml` contents into your HA `automations.yaml`, updating entity IDs to match your camera.
+Mount the directory where camera clips will be saved:
 
-3. Restart Home Assistant.
+```bash
+sudo mkdir -p /mnt/reolink /mnt/tp-link
+sudo mount -t cifs //<windows-host>/<reolink-share> /mnt/reolink -o username=<your-user>,vers=3.0
+sudo mount -t cifs //<windows-host>/<tp-link-share> /mnt/tp-link -o username=<your-user>,vers=3.0
+```
+
+### 2. Add bind mounts to HA docker-compose
+
+The HA container needs access to the CIFS mounts. Add to your HA service in `docker-compose.yaml`:
+
+```yaml
+volumes:
+  - /home/fkurevija/DockerData/home-management/homeassistant:/config
+  - /etc/localtime:/etc/localtime:ro
+  - /run/dbus:/run/dbus:ro
+  - /mnt/reolink:/mnt/reolink:rw
+  - /mnt/tp-link:/mnt/tp-link:rw
+```
+
+### 3. Add `allowlist_external_dirs` to `configuration.yaml`
+
+HA blocks writing to external directories by default. Add under `homeassistant:`:
+
+```yaml
+homeassistant:
+  allowlist_external_dirs:
+    - /mnt/reolink
+    - /mnt/tp-link
+```
+
+### 4. Copy automations from `ha_automation_template.yaml`
+
+Copy the template contents into your HA `automations.yaml`, updating entity IDs to match your cameras:
+
+**Critical YAML gotchas — these will silently break automations:**
+- **Always quote `'on'`** in trigger `to` fields: `to: 'on'` — unquoted `on` is parsed as boolean `True` and the trigger will never fire
+- **Give each automation a unique `id:`** field so it can be edited from the HA UI
+- **Use list format** (`- alias: ...`) for multiple automations — duplicate top-level keys (`alias`, `trigger`, `action`, etc.) in flat YAML cause only the last entry to survive
+
+### 5. Restart Home Assistant
+
+```bash
+docker restart homeassistant
+```
+
+Verify automations loaded in **Settings > Automations & Scenes**.
+
 
 ## MCP Tools
 

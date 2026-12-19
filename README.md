@@ -54,36 +54,41 @@ GPU acceleration is **optional** — `base` on CPU works without it (~2 hours fo
 
 ### 1. Install CUDA Toolkit
 
-Download and install from NVIDIA:
+Download and install from NVIDIA. **Important:** faster-whisper/ctranslate2 requires CUDA 12 runtime DLLs (`cublas64_12.dll`), so install CUDA Toolkit **12.x**, not the latest 13.x:
 
 ```powershell
+# Universal — works on any Windows machine with an NVIDIA GPU
 winget install Nvidia.CUDA --accept-package-agreements --accept-source-agreements
 ```
 
-This installs the CUDA Toolkit to `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\`.
+If winget installs CUDA 13.x and you get `cublas64_12.dll` errors, download the CUDA 12.x Toolkit directly from NVIDIA's archive instead:
+https://developer.nvidia.com/cuda-12-x-archive
 
-### 2. Add CUDA runtime DLLs to PATH
+### 2. Verify CUDA runtime DLLs are present
 
-The `cublas64_12.dll` runtime library may not be on your system PATH after installation. On this machine it's found at:
-
-```
-C:\Program Files\Corsair\Nvidia Maxine Redist\cublas64_12.dll
-C:\Program Files\Corsair\Nvidia Maxine Redist\cublasLt64_12.dll
-```
-
-Add the directory containing `cublas64_12.dll` to your PATH:
+After installation, confirm `cublas64_12.dll` exists somewhere on your system:
 
 ```powershell
-[Environment]::SetEnvironmentVariable("PATH", $env:PATH + ";C:\Program Files\Corsair\Nvidia Maxine Redist", [EnvironmentVariableTarget]::Machine)
+Get-ChildItem -Path C:\\ -Filter 'cublas64_12.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object FullName
 ```
 
-Or temporarily for the current session:
+Common locations:
+- `C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.x\bin\`
+- `C:\Program Files\NVIDIA Corporation\CudaExtras\` (varies by install)
+
+### 3. Add CUDA runtime directory to PATH
+
+Add the directory containing `cublas64_12.dll` to your system PATH (replace `<path>` with the actual directory from step 2):
 
 ```powershell
-$env:PATH = "C:\Program Files\Corsair\Nvidia Maxine Redist;" + $env:PATH
+# Permanent (Machine level)
+[Environment]::SetEnvironmentVariable("PATH", $env:PATH + ";<path-to-cuda-bin>", [EnvironmentVariableTarget]::Machine)
+
+# Current session only
+$env:PATH = "<path-to-cuda-bin>;" + $env:PATH
 ```
 
-### 3. Verify CUDA is accessible
+### 4. Verify CUDA is accessible
 
 ```powershell
 python3 -c "import ctranslate2; print('CUDA devices:', ctranslate2.get_cuda_device_count())"
@@ -91,7 +96,7 @@ python3 -c "import ctranslate2; print('CUDA devices:', ctranslate2.get_cuda_devi
 
 Should print `CUDA devices: 1`.
 
-### 4. Switch Whisper to large-v3 on CUDA
+### 5. Switch Whisper to large-v3 on CUDA
 
 Edit `WhisperModel(...)` in `video_analyzer_mcp.py`:
 
@@ -101,7 +106,7 @@ model = WhisperModel("large-v3", device="cuda", compute_type="float16")
 
 Then restart any running transcription jobs.
 
-### 5. Fall back to CPU
+### 6. Fall back to CPU
 
 If CUDA isn't available, `base` on CPU is the default:
 

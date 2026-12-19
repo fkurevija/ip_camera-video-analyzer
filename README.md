@@ -2,6 +2,7 @@
 
 ![CI](https://github.com/fkurevija/ip_camera-video-analyzer/actions/workflows/ci.yml/badge.svg)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 On-demand video analysis for IP camera footage using local vision models via an MCP server. Zero idle GPU: models unload from VRAM immediately after each call.
 

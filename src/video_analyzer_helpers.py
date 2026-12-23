@@ -368,11 +368,8 @@ def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[st
     """Find MP4 files in folder, optionally filtered by date prefix.
 
     Matches filenames containing YYYYMMDD (e.g., Garage Camera_00_20261217192801.mp4).
+    Accepts a single folder path or a semicolon-separated list of paths.
     """
-    folder_path = Path(folder)
-    if not folder_path.exists():
-        return []
-
     clips = []
     date_compact = None
     if date_str:
@@ -383,18 +380,25 @@ def find_clip_files(folder: str, date_str: Optional[str] = None) -> List[Dict[st
         except ValueError:
             pass
 
-    for f in sorted(folder_path.rglob("*.mp4")):
-        if date_compact and date_compact not in f.name:
+    # Support semicolon-separated folder lists (e.g. primary;fallback)
+    folders = [f.strip() for f in folder.split(";") if f.strip()]
+
+    for folder_str in folders:
+        folder_path = Path(folder_str)
+        if not folder_path.exists():
             continue
-        stat = f.stat()
-        clips.append(
-            {
-                "path": str(f),
-                "name": f.name,
-                "size": stat.st_size,
-                "mtime": datetime.fromtimestamp(stat.st_mtime),
-            }
-        )
+        for f in sorted(folder_path.rglob("*.mp4")):
+            if date_compact and date_compact not in f.name:
+                continue
+            stat = f.stat()
+            clips.append(
+                {
+                    "path": str(f),
+                    "name": f.name,
+                    "size": stat.st_size,
+                    "mtime": datetime.fromtimestamp(stat.st_mtime),
+                }
+            )
     return clips
 
 

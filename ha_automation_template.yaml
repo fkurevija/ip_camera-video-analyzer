@@ -40,25 +40,40 @@
         filename: /mnt/reolink/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
   mode: single
 
-# Example: TP-Link Office Camera (person detection via switch)
-# NOTE: TP-Link Tapo integration's camera.live_view entity does NOT support
-# camera.record (video-to-file). Use camera.snapshot instead for still images.
-# For video, record from the camera's RTSP stream with ffmpeg (see below).
+# Example: TP-Link Office Camera (person detection via RTSP ffmpeg recording)
+# TP-Link Tapo camera.live_view does NOT support camera.record (video-to-file),
+# so record from the RTSP stream via ffmpeg shell_command instead.
 - id: record_tp_link_office_clip_on_person_detection
   alias: record_tp_link_office_clip_on_person_detection
-  description: Take a snapshot on person detection, saved to Windows share
+  description: Record 30-second MP4 clip from RTSP stream on person detection
   trigger:
     - platform: state
       entity_id: switch.your_camera_person_detection
       to: 'on'
   condition: []
   action:
-    - service: camera.snapshot
-      target:
-        entity_id: camera.your_camera_live_view
+    - service: shell_command.record_tp_link_ffmpeg
       data:
-        filename: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.jpg
+        output: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.mp4
   mode: single
+
+# Fallback: TP-Link snapshot (still image only) if RTSP is unavailable on your
+# firmware. The MCP server only indexes *.mp4 clips, so prefer RTSP above.
+#- id: record_tp_link_office_snapshot_on_person_detection
+#  alias: record_tp_link_office_snapshot_on_person_detection
+#  description: Take a snapshot on person detection, saved to Windows share
+#  trigger:
+#    - platform: state
+#      entity_id: switch.your_camera_person_detection
+#      to: 'on'
+#  condition: []
+#  action:
+#    - service: camera.snapshot
+#      target:
+#        entity_id: camera.your_camera_live_view
+#      data:
+#        filename: /mnt/tp-link/{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}_person.jpg
+#  mode: single
 
 # Alternative: FFmpeg RTSP recording for TP-Link (video instead of snapshot)
 # Requires the camera's RTSP URL. Find it via:

@@ -57,6 +57,13 @@ FOOTAGE_ALLOWED_ROOTS = [
     r"D:\Backups",
 ]
 
+# Fallback footage roots — used when the primary Windows location is
+# unreachable (e.g., machine is off). Files written here by HA queue until
+# the sync pipeline moves them to the primary roots.
+FOOTAGE_FALLBACK_ROOTS = [
+    r"/home/fkurevija/DockerData/home-management/homeassistant/camera-fallback",
+]
+
 mcp = FastMCP("ip-camera-video-analyzer")
 
 
@@ -89,9 +96,10 @@ def validate_path(path_str: str, must_be_file: bool = False) -> str:
         if not resolved.is_relative_to(tuple(FOOTAGE_ALLOWED_ROOTS)):
             raise ValueError(f"Symlink target outside allowed roots: {path_str}")
 
-    # Check the path is under an allowed root
-    if not any(resolved.is_relative_to(root) for root in map(Path, FOOTAGE_ALLOWED_ROOTS)):
-        raise ValueError(f"Path outside allowed footage roots: {resolved} (allowed: {FOOTAGE_ALLOWED_ROOTS})")
+    # Check the path is under an allowed root (primary or fallback)
+    all_roots = list(map(Path, FOOTAGE_ALLOWED_ROOTS)) + list(map(Path, FOOTAGE_FALLBACK_ROOTS))
+    if not any(resolved.is_relative_to(root) for root in all_roots):
+        raise ValueError(f"Path outside allowed footage roots: {resolved} (allowed: {FOOTAGE_ALLOWED_ROOTS}, fallback: {FOOTAGE_FALLBACK_ROOTS})")
 
     if must_be_file and not resolved.is_file():
         raise ValueError(f"Not a file or does not exist: {resolved}")

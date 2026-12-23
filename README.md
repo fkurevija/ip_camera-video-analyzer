@@ -102,3 +102,7 @@ python3 -m pytest tests/ -v
 Ollama vision model uses `keep_alive: 0` by default, so the model unloads from VRAM immediately after each tool call. `ollama ps` returns empty when idle.
 
 If you want the model to persist in GPU memory between calls (avoiding cold-start load time), set `keep_alive` to a positive value (e.g., `keep_alive: 1` keeps it for 1 minute; `-1` keeps it indefinitely). In `src/video_analyzer_mcp.py`, this is the `"keep_alive": 0` field in the `/api/chat` payload — change it to keep the model resident.
+
+## AI Disclosure
+
+Portions of this codebase, documentation, or tests were generated or refactored with the assistance of AI tools (e.g. GitHub Copilot, Claude, ChatGPT). All AI-generated outputs have been reviewed, tested, and verified by human maintainers.
